@@ -54,6 +54,37 @@ class TestE2ESmoke(unittest.TestCase):
                 proc = subprocess.run([node_bin, "--check", str(jf)], capture_output=True, text=True, timeout=10)
                 self.assertEqual(proc.returncode, 0, f"JS syntax error in {jf.name}: {proc.stderr}")
 
+    def test_frontend_abc_chords_and_toast_signature(self):
+        """MD-03 & UX-03 回歸測試：用 Node 驗證 Csus4 / C/G 和弦解析，以及 AS.fail 傳給 FE.toast 的正確簽名。"""
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node not installed")
+        js_code = (
+            "const fs = require('fs');\n"
+            "global.window = global;\n"
+            "const calls = [];\n"
+            "global.FE = { toast: (m, k, o) => calls.push({m, k, o}), h: () => ({}) };\n"
+            "eval(fs.readFileSync(process.argv[1], 'utf8'));\n"
+            "eval(fs.readFileSync(process.argv[2], 'utf8'));\n"
+            "const c1 = window.ASAbcPlayer.chordToMidis('Csus4');\n"
+            "const c2 = window.ASAbcPlayer.chordToMidis('C/G');\n"
+            "const c3 = window.ASAbcPlayer.chordToMidis('Cmaj7');\n"
+            "if (JSON.stringify(c1) !== '[48,53,55]') throw new Error('Csus4 bad: ' + JSON.stringify(c1));\n"
+            "if (JSON.stringify(c2) !== '[43,48,52,55]') throw new Error('C/G bad: ' + JSON.stringify(c2));\n"
+            "if (JSON.stringify(c3) !== '[48,52,55,59]') throw new Error('Cmaj7 bad: ' + JSON.stringify(c3));\n"
+            "window.AS.fail(new Error('boom'));\n"
+            "if (!calls.length || calls[0].k !== 'err' || !calls[0].o || calls[0].o.duration < 8000) {\n"
+            "  throw new Error('UX-03 toast signature bad: ' + JSON.stringify(calls));\n"
+            "}\n"
+            "console.log('JS_ASSERT_OK');\n"
+        )
+        proc = subprocess.run(
+            [node_bin, "-e", js_code, str(ROOT / "web" / "static" / "abc_player.js"), str(ROOT / "web" / "static" / "common.js")],
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0, f"Frontend assertion failed: {proc.stderr}")
+        self.assertIn("JS_ASSERT_OK", proc.stdout)
+
     def test_full_five_step_song_and_trash_restore_journey(self):
         """端對端模擬：開歌 → 提案(大調保留) → 寫詞/ABC → 試聽刪除與還原 → 鎖定 → 定稿匯出 → 歌曲軟刪/還原/永久清理。"""
         with tempfile.TemporaryDirectory(prefix="as_e2e_") as tmp_lib:

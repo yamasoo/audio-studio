@@ -96,7 +96,12 @@ def ensure_started(comfy_cfg: dict[str, Any], on_poll: Callable[[], None] | None
     extra = shlex.split(comfy_cfg.get("launch_args") or "--listen 127.0.0.1 --port 8188", posix=False)
 
     if launch_cmd:
-        cmd = shlex.split(launch_cmd, posix=False)
+        from . import config as _cfg
+        try:
+            safe_cmd = _cfg.validate_launch_cmd(launch_cmd)
+        except ValueError as e:
+            raise ComfyError(str(e))
+        cmd = shlex.split(safe_cmd, posix=False)
     else:
         if not py_path.is_file():
             raise ComfyError(f"ComfyUI 未啟動，且找不到自動啟動用的 Python：{py_path}（請到設定頁確認 ComfyUI 路徑）。")

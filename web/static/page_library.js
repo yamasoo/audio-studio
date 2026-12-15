@@ -468,7 +468,7 @@
     let stData, refData;
     try {
       [stData, refData] = await Promise.all([FE.api("/api/styles"), FE.api("/api/references")]);
-    } catch (err) { AS.fail(err); return; }
+    } catch (err) { AS.renderLoadError(view, err, () => AS.renderLibrary(view)); return; }
 
     let curTab = FE.store.get("library.tab", "refs");
     let curCat = "全部";
@@ -578,9 +578,11 @@
               class: "btn btn-sm btn-ghost", type: "button",
               onclick: async () => {
                 if (!confirm(`確定刪除《${r.title}》？`)) return;
-                await FE.api("/api/references/" + encodeURIComponent(r.id), { method: "DELETE" });
-                focusedId = "";
-                await reloadRefs();
+                try {
+                  await FE.api("/api/references/" + encodeURIComponent(r.id), { method: "DELETE" });
+                  focusedId = "";
+                  await reloadRefs();
+                } catch (err) { AS.fail(err); }
               },
             }, "刪除這首"),
           ]),
@@ -590,9 +592,14 @@
 
     function paintPacks() {
       const totalEnabled = packs.filter((p) => p.enabled).reduce((s, p) => s + (p.count || 0), 0);
+      const selectAllPack = () => { flt.pack_id = ""; reloadRefs(); };
       const allItem = h("div", {
         class: "as-pack-item" + (!flt.pack_id ? " active" : ""),
-        onclick: () => { flt.pack_id = ""; reloadRefs(); },
+        tabindex: "0",
+        role: "button",
+        "aria-pressed": String(!flt.pack_id),
+        onclick: selectAllPack,
+        onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectAllPack(); } },
       }, [h("span", { class: "as-grow" }, "📚 全部已啟用曲庫"), h("span", { class: "badge" }, String(totalEnabled))]);
 
       packListHost.replaceChildren(
@@ -602,28 +609,41 @@
             type: "checkbox",
             checked: p.enabled,
             title: "啟用／停用此曲庫包",
+            "aria-label": `啟用或停用 ${p.name}`,
             onclick: (e) => e.stopPropagation(),
             onchange: async () => {
-              await FE.api(`/api/ref-packs/${encodeURIComponent(p.id)}/toggle`, { method: "POST", body: { enabled: cb.checked } });
-              await reloadRefs();
+              try {
+                await FE.api(`/api/ref-packs/${encodeURIComponent(p.id)}/toggle`, { method: "POST", body: { enabled: cb.checked } });
+                await reloadRefs();
+              } catch (err) {
+                cb.checked = !cb.checked;
+                AS.fail(err);
+              }
             },
           });
+          const selectPack = () => { flt.pack_id = p.id; reloadRefs(); };
           return h("div", {
             class: "as-pack-item" + (flt.pack_id === p.id ? " active" : ""),
-            onclick: () => { flt.pack_id = p.id; reloadRefs(); },
+            tabindex: "0",
+            role: "button",
+            "aria-pressed": String(flt.pack_id === p.id),
+            onclick: selectPack,
+            onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectPack(); } },
           }, [
             cb,
             h("span", { class: "as-grow as-ellip", title: p.description || p.name }, p.name),
             h("span", { class: "badge" }, String(p.count || 0)),
             !p.builtin
               ? h("button", {
-                  class: "as-x", type: "button", title: "刪除自建包",
+                  class: "as-x", type: "button", title: "刪除自建包", "aria-label": `刪除曲庫包 ${p.name}`,
                   onclick: async (e) => {
                     e.stopPropagation();
                     if (!confirm(`確定刪除整個曲庫包「${p.name}」？`)) return;
-                    await FE.api(`/api/ref-packs/${encodeURIComponent(p.id)}`, { method: "DELETE" });
-                    if (flt.pack_id === p.id) flt.pack_id = "";
-                    await reloadRefs();
+                    try {
+                      await FE.api(`/api/ref-packs/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+                      if (flt.pack_id === p.id) flt.pack_id = "";
+                      await reloadRefs();
+                    } catch (err) { AS.fail(err); }
                   },
                 }, "×")
               : null,

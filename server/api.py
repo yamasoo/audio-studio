@@ -68,7 +68,11 @@ def api_get_config():
 
 @router.put("/config")
 def api_save_config(body: dict[str, Any]):
-    saved = config.save(body)
+    try:
+        cleaned = config.sanitize_config_update(body)
+        saved = config.save(cleaned)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     return {"ok": True, "config": saved, "key_status": config.key_status(saved)}
 
 
@@ -941,10 +945,10 @@ def api_prune_candidates(song_id: str):
 
 
 @router.get("/songs/{song_id}/export")
-def api_export_song(song_id: str, format: str = "mp3", cand_id: str = ""):
+def api_export_song(song_id: str, format: str = "mp3", cand_id: str = "", allow_draft: bool = False):
     import urllib.parse
     try:
-        zip_bytes, filename, emeta = project.export_song_zip(song_id, audio_format=format, cand_id=cand_id)
+        zip_bytes, filename, emeta = project.export_song_zip(song_id, audio_format=format, cand_id=cand_id, allow_draft=allow_draft)
     except (FileNotFoundError, ValueError) as e:
         raise HTTPException(404, str(e))
     encoded = urllib.parse.quote(filename)

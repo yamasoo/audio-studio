@@ -2,7 +2,7 @@
 """風格積木卡庫（Style Cards）與抽卡引擎：整合 ComfyUI 既有詞庫 + 精選風格卡 + 情緒卡。"""
 from __future__ import annotations
 
-import importlib.util
+import ast
 import json
 import random
 import re
@@ -170,21 +170,36 @@ def _split_bilingual_key(raw_key: str) -> tuple[str, str]:
     return zh, en
 
 
+def _extract_dict_literals_from_py(src: Path, names: tuple[str, ...]) -> dict[str, Any]:
+    """SEC-05 修正：僅以 AST 靜態解析文字常數，絕不執行外部 Python 檔案程式碼。"""
+    found: dict[str, Any] = {}
+    try:
+        tree = ast.parse(src.read_text(encoding="utf-8", errors="replace"), filename=str(src))
+    except SyntaxError:
+        return found
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in names:
+                    try:
+                        val = ast.literal_eval(node.value)
+                        if isinstance(val, dict):
+                            found[target.id] = val
+                    except (ValueError, SyntaxError):
+                        pass
+    return found
+
+
 def import_from_comfy_prompt_data(py_path: Path | None = None) -> dict[str, Any]:
-    """從使用者 ComfyUI 的 prompt_data.py 讀取 GENRE_DATA 與 MOOD_DATA 並轉為風格卡結構。"""
+    """從使用者 ComfyUI 的 prompt_data.py 以安全 AST 解析 GENRE_DATA 與 MOOD_DATA（不執行外部程式碼）。"""
     src = py_path or DEFAULT_COMFY_PROMPT_DATA
     genres_out: list[dict[str, Any]] = []
     moods_out: list[dict[str, Any]] = []
     if not src.is_file():
         return {"genres": genres_out, "moods": moods_out, "source_found": False}
 
-    spec = importlib.util.spec_from_file_location("_comfy_prompt_data", str(src))
-    if not spec or not spec.loader:
-        return {"genres": genres_out, "moods": moods_out, "source_found": False}
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-
-    gdata = getattr(mod, "GENRE_DATA", {}) or {}
+    extracted = _extract_dict_literals_from_py(src, ("GENRE_DATA", "MOOD_DATA"))
+    gdata = extracted.get("GENRE_DATA") or {}
     for raw_key, info in gdata.items():
         if not isinstance(info, dict):
             continue
@@ -212,7 +227,7 @@ def import_from_comfy_prompt_data(py_path: Path | None = None) -> dict[str, Any]
             "summary": f"{zh}（{en}），{bpm_pair[0]}–{bpm_pair[1]} BPM；代表配器：{'、'.join(insts[:3])}",
         })
 
-    mdata = getattr(mod, "MOOD_DATA", {}) or {}
+    mdata = extracted.get("MOOD_DATA") or {}
     for raw_key, info in mdata.items():
         if not isinstance(info, dict):
             continue

@@ -185,7 +185,7 @@
         FE.api("/api/trash/songs").catch(() => ({ items: [] })),
       ]);
     } catch (err) {
-      AS.fail(err);
+      AS.renderLoadError(view, err, () => AS.renderShelf(view));
       return;
     }
     const songs = data.songs || [];

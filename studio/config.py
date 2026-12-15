@@ -205,8 +205,10 @@ def get_provider(cfg: dict[str, Any], provider_id: str | None = None, stage: str
 
 
 _KR_CACHE: Any = False
-KEYRING_SERVICES = ("audio-studio", "novel-studio", "manga-studio", "chat-studio")
-ALLOWED_KEY_ENVS = {
+# SEC-02 修正：僅讀取 Audio Studio 自身 Keyring 服務，不跨 App 讀取其他工作台金鑰
+KEYRING_SERVICES = ("audio-studio",)
+# SEC-02 修正：精確白名單（不開放任意 *_API_KEY 萬用字元）
+ALLOWED_KEY_ENVS = frozenset({
     "DEEPSEEK_API_KEY",
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
@@ -215,18 +217,92 @@ ALLOWED_KEY_ENVS = {
     "OPENROUTER_API_KEY",
     "GROQ_API_KEY",
     "XAI_API_KEY",
-}
+})
+
+ALLOWED_CONFIG_KEYS = frozenset({
+    "port",
+    "library",
+    "default_provider",
+    "stage_providers",
+    "providers",
+    "comfy",
+    "basalt",
+    "defaults",
+    "theme",
+})
+
+_DANGEROUS_SHELL_RE = None
 
 
 def is_allowed_key_env(env_name: str) -> bool:
-    """SEC-02 修正：僅允許白名單或 *_API_KEY 命名慣例的 LLM 金鑰環境變數，防任意環境變數外洩。"""
+    """SEC-02 修正：僅允許精確白名單內的 LLM 金鑰環境變數。"""
     name = (env_name or "").strip().upper()
-    if not name:
-        return False
-    if name in ALLOWED_KEY_ENVS:
-        return True
-    import re as _re
-    return bool(_re.match(r"^[A-Z][A-Z0-9_]{1,40}_API_KEY$", name))
+    return bool(name and name in ALLOWED_KEY_ENVS)
+
+
+def validate_provider_url(url: str) -> str:
+    """SEC-02 修正：驗證 Provider base_url 僅允許 http/https，並封鎖雲端中繼資料與非法目標。"""
+    import urllib.parse as _up
+    u = (url or "").strip()
+    if not u:
+        raise ValueError("Provider base_url 不可為空")
+    parsed = _up.urlparse(u)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"不允許的 URL 協定：{parsed.scheme!r}（僅限 http/https）")
+    host = (parsed.hostname or "").lower()
+    if not host:
+        raise ValueError("Provider base_url 缺少主機名稱")
+    if host in ("169.254.169.254", "metadata.google.internal", "0.0.0.0"):
+        raise ValueError(f"禁止連線至敏感位址：{host}")
+    if parsed.scheme == "http" and host not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError(f"遠端 Provider 必須使用 HTTPS（不允許明文 HTTP 連線至 {host}）")
+    return u.rstrip("/")
+
+
+def validate_launch_cmd(cmd_str: str) -> str:
+    """SEC-01 修正：驗證 ComfyUI launch_cmd，禁止 shell 控制字元並限制可執行檔類型。"""
+    import shlex as _shlex
+    s = (cmd_str or "").strip()
+    if not s:
+        return ""
+    if any(ch in s for ch in ("&", "|", ";", ">", "<", "`", "$(")):
+        raise ValueError("launch_cmd 不可包含 Shell 控制字元（& | ; > < `）")
+    parts = _shlex.split(s, posix=False)
+    if not parts:
+        return ""
+    exe = Path(parts[0]).name.lower()
+    if exe not in ("python", "python.exe", "python3", "python3.exe") and not exe.endswith(".bat"):
+        raise ValueError(f"launch_cmd 僅允許 python 或 .bat 啟動檔，拒絕執行：{exe}")
+    return s
+
+
+def sanitize_config_update(body: dict[str, Any]) -> dict[str, Any]:
+    """SEC-01 修正：對 PUT /api/config 執行頂層欄位白名單與敏感欄位安全校驗。"""
+    if not isinstance(body, dict):
+        raise ValueError("設定內容必須為 JSON 物件")
+    unknown = [k for k in body.keys() if k not in ALLOWED_CONFIG_KEYS]
+    if unknown:
+        raise ValueError(f"不允許修改未授權的設定欄位：{', '.join(unknown)}")
+    cleaned = dict(body)
+    if "providers" in cleaned:
+        if not isinstance(cleaned["providers"], list):
+            raise ValueError("providers 必須為陣列")
+        for p in cleaned["providers"]:
+            if not isinstance(p, dict):
+                raise ValueError("provider 項目格式錯誤")
+            if p.get("base_url"):
+                p["base_url"] = validate_provider_url(str(p["base_url"]))
+            ke = str(p.get("key_env") or "").strip()
+            if ke and not is_allowed_key_env(ke):
+                raise ValueError(f"不允許的環境變數名稱：{ke}（僅限白名單金鑰）")
+    if "comfy" in cleaned and isinstance(cleaned["comfy"], dict):
+        cmf = dict(cleaned["comfy"])
+        if cmf.get("url"):
+            cmf["url"] = validate_provider_url(str(cmf["url"]))
+        if "launch_cmd" in cmf:
+            cmf["launch_cmd"] = validate_launch_cmd(str(cmf.get("launch_cmd") or ""))
+        cleaned["comfy"] = cmf
+    return cleaned
 
 
 def _get_keyring():

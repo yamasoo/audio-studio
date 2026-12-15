@@ -46,7 +46,10 @@ def parse_json_response(text: str) -> Any:
 
 
 def _call_openai(prov: dict[str, Any], system: str, user: str, temperature: float | None, max_tokens: int, want_json: bool) -> str:
-    base = (prov.get("base_url") or "http://127.0.0.1:8080/v1").rstrip("/")
+    try:
+        base = config.validate_provider_url(prov.get("base_url") or "http://127.0.0.1:8080/v1")
+    except ValueError as e:
+        raise ProviderError(str(e))
     url = base if base.endswith("/chat/completions") else (base + "/chat/completions")
     headers = {"Content-Type": "application/json"}
     key_env = (prov.get("key_env") or "").strip()
@@ -91,7 +94,10 @@ def _call_gemini(prov: dict[str, Any], system: str, user: str, temperature: floa
     api_key, _src = config.resolve_api_key(prov.get("id") or "gemini", key_env)
     if not api_key:
         raise ProviderError(f"找不到 {key_env}（環境變數與系統 Keyring 皆無），請在設定頁輸入 Gemini API Key。")
-    base = (prov.get("base_url") or "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+    try:
+        base = config.validate_provider_url(prov.get("base_url") or "https://generativelanguage.googleapis.com/v1beta")
+    except ValueError as e:
+        raise ProviderError(str(e))
     model = prov.get("model") or "gemini-2.5-flash"
     # E12 修正：改用 x-goog-api-key header 傳遞金鑰，不放在 URL query
     url = f"{base}/models/{model}:generateContent"

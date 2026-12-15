@@ -6,7 +6,9 @@
 
   AS.toast = function (msg, kind, ms) {
     if (FE && FE.toast) {
-      FE.toast(msg, kind === "error" ? { type: "err", ms: ms || 8000 } : (kind || "info"));
+      const k = kind === "error" ? "err" : (kind || "info");
+      const opts = ms ? { duration: ms } : (k === "err" ? { duration: 8500 } : undefined);
+      FE.toast(msg, k, opts);
     } else {
       console.log("[AS]", msg);
     }
@@ -15,7 +17,28 @@
   AS.fail = function (err) {
     const msg = (err && (err.detail || err.message)) || String(err || "發生錯誤");
     console.error("[AS]", err);
-    AS.toast("⚠ " + msg, "error", 9000);
+    AS.toast("⚠ " + msg, "err", 8500);
+  };
+
+  /** UX-04：統一載入失敗錯誤畫面（含重試與回首頁，不讓畫面永遠停在「載入中…」） */
+  AS.renderLoadError = function (view, err, retryFn) {
+    AS.fail(err);
+    const h = FE.h;
+    const msg = (err && (err.detail || err.message)) || String(err || "載入失敗");
+    view.replaceChildren(
+      h("div", { class: "as-wrap" }, [
+        h("div", { class: "as-issue must" }, [
+          h("strong", {}, "頁面載入失敗："),
+          h("span", {}, msg),
+        ]),
+        h("div", { class: "as-row as-mt" }, [
+          typeof retryFn === "function"
+            ? h("button", { class: "btn btn-primary", type: "button", onclick: () => retryFn() }, "🔄 重新載入")
+            : null,
+          h("a", { class: "btn", href: "#/" }, "← 回作品櫃"),
+        ]),
+      ])
+    );
   };
 
   AS.STAGE_LABEL = {

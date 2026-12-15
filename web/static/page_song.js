@@ -61,8 +61,7 @@
       styleLib = stR || { cards: [], moods: [] };
       refLib = (rfR && rfR.references) || [];
     } catch (err) {
-      AS.fail(err);
-      location.hash = "#/";
+      AS.renderLoadError(view, err, () => AS.renderSong(view, songId, initialStep));
       return;
     }
 
@@ -72,12 +71,23 @@
     let curStep = initialStep || (meta.stage === "final" ? "render" : (meta.stage || "brief"));
     if (!STEPS.some(([k]) => k === curStep)) curStep = "brief";
 
-    const reload = (nextStep) => AS.renderSong(view, songId, nextStep || curStep);
+    // UX-05：未儲存變更保護（beforeunload + 步驟切換提醒）
+    let isDirty = false;
+    const setDirty = (v) => {
+      isDirty = !!v;
+      window.onbeforeunload = isDirty ? (e) => { e.preventDefault(); e.returnValue = ""; } : null;
+    };
+    setDirty(false);
+
+    const reload = (nextStep) => {
+      setDirty(false);
+      return AS.renderSong(view, songId, nextStep || curStep);
+    };
 
     // ── 步驟 ①：創意簡報 ──
     function renderBriefPane() {
-      const titleIn = h("input", { type: "text", value: meta.title || "" });
-      const briefIn = h("textarea", { rows: "6", placeholder: "直接說人話：參考哪部作品、什麼風格混搭、想講什麼故事…" }, songData.brief || "");
+      const titleIn = h("input", { type: "text", value: meta.title || "", oninput: () => setDirty(true) });
+      const briefIn = h("textarea", { rows: "6", placeholder: "直接說人話：參考哪部作品、什麼風格混搭、想講什麼故事…", oninput: () => setDirty(true) }, songData.brief || "");
       const langSel = h("select", {}, AS.LANG_OPTIONS.map(([v, l]) => h("option", { value: v, selected: meta.lang === v }, l)));
       const durSel = h("select", {}, [
         h("option", { value: "full", selected: meta.duration_preset !== "short" }, "完整版（約 3–4 分鐘）"),
@@ -343,6 +353,7 @@
               class: "btn",
               type: "button",
               onclick: async () => {
+                if (proposals.length && !confirm("確定要重新產出兩版提案？目前的提案列表將被覆蓋（既有檔案會先備份）。")) return;
                 try {
                   const job = await FE.api("/api/songs/" + encodeURIComponent(songId) + "/plan", {
                     method: "POST",
@@ -394,8 +405,8 @@
 
     // ── 步驟 ③：詞曲工坊、防雷體檢與 ABC 即時試聽 ──
     function renderLyricsPane() {
-      const lyricsArea = h("textarea", { rows: "18", placeholder: "[Intro]\n...\n\n[Verse 1]\n...\n\n[Chorus]\n..." }, songData.lyrics || "");
-      const abcArea = h("textarea", { rows: "8", class: "as-mono", placeholder: "X:1\nT:...\nM:4/4\nL:1/8\nQ:1/4=120\nK:C\n..." }, songData.abc || "");
+      const lyricsArea = h("textarea", { rows: "18", placeholder: "[Intro]\n...\n\n[Verse 1]\n...\n\n[Chorus]\n...", oninput: () => setDirty(true) }, songData.lyrics || "");
+      const abcArea = h("textarea", { rows: "8", class: "as-mono", placeholder: "X:1\nT:...\nM:4/4\nL:1/8\nQ:1/4=120\nK:C\n...", oninput: () => setDirty(true) }, songData.abc || "");
       const canvas = h("canvas", { class: "as-abc-canvas" });
       let playing = false;
       const playBtn = h("button", { class: "btn btn-sm btn-primary", type: "button" }, "▶ 0 秒試聽旋律起伏");
@@ -510,6 +521,7 @@
               class: "btn btn-sm",
               type: "button",
               onclick: async () => {
+                if (lyricsArea.value.trim() && !confirm("確定要重新生成歌詞？目前編輯區的歌詞會被覆蓋（舊檔會自動備份於 .studio/backup/）。")) return;
                 try {
                   const job = await FE.api("/api/songs/" + encodeURIComponent(songId) + "/lyrics/generate", { method: "POST", body: {} });
                   await AS.watchJob(job, () => reload("lyrics"));
@@ -1053,8 +1065,10 @@
               h("button", {
                 class: "btn btn-sm btn-ghost", type: "button",
                 onclick: async () => {
-                  await FE.api(`/api/songs/${encodeURIComponent(songId)}/lock-draft`, { method: "POST", body: { cand_id: "" } });
-                  reload("render");
+                  try {
+                    await FE.api(`/api/songs/${encodeURIComponent(songId)}/lock-draft`, { method: "POST", body: { cand_id: "" } });
+                    reload("render");
+                  } catch (err) { AS.fail(err); }
                 },
               }, "解除鎖定"),
             ]),
@@ -1063,12 +1077,14 @@
 
       const newestMasterId = masters[0] ? masters[0].id : "";
       const prunableCount = allCands.filter((c) => c.id !== meta.adopted_candidate && c.id !== newestMasterId && c.id !== meta.locked_draft_id && Number(c.rating || 0) === 0).length;
-      const exportTargetLbl = meta.adopted_candidate ? "定稿" : (masters.length ? "最新正式版" : "最新候選");
+      const onlyDraftExport = !meta.adopted_candidate && !masters.length;
+      const exportTargetLbl = meta.adopted_candidate ? "定稿" : (masters.length ? "最新正式版" : "試聽草稿（非母帶）");
+      const draftQuery = onlyDraftExport ? "&allow_draft=true" : "";
 
       const masterToolbar = allCands.length
         ? h("div", { class: "as-row as-mb" }, [
-            h("a", { class: "btn btn-sm btn-primary", href: `/api/songs/${encodeURIComponent(songId)}/export?format=mp3`, download: "" }, `📦 匯出${exportTargetLbl}（320k MP3＋快照歌詞）`),
-            h("a", { class: "btn btn-sm", href: `/api/songs/${encodeURIComponent(songId)}/export?format=flac`, download: "" }, `📦 匯出${exportTargetLbl}（無損 FLAC＋快照歌詞）`),
+            h("a", { class: "btn btn-sm " + (onlyDraftExport ? "" : "btn-primary"), href: `/api/songs/${encodeURIComponent(songId)}/export?format=mp3${draftQuery}`, download: "" }, `📦 匯出${exportTargetLbl}（320k MP3＋快照歌詞）`),
+            h("a", { class: "btn btn-sm", href: `/api/songs/${encodeURIComponent(songId)}/export?format=flac${draftQuery}`, download: "" }, `📦 匯出${exportTargetLbl}（無損 FLAC＋快照歌詞）`),
             h("span", { class: "as-grow" }),
             prunableCount > 0
               ? h("button", {
@@ -1105,6 +1121,7 @@
                 class: "btn btn-sm " + (isAdopted ? "" : "btn-primary"),
                 type: "button",
                 onclick: async () => {
+                  if (meta.adopted_candidate && !confirm("目前已有採用中的定稿，確定要覆寫定稿嗎？（舊定稿會自動備份於 .studio/backup/）")) return;
                   try {
                     await FE.api(`/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(c.id)}/adopt`, { method: "POST" });
                     AS.toast("已採用定稿並複製到 final/master", "ok");
@@ -1158,6 +1175,10 @@
     const stepBtns = [];
 
     function showStep(stepKey) {
+      if (isDirty && stepKey !== curStep) {
+        if (!confirm("目前有尚未儲存的編輯內容，切換步驟將會遺失未儲存修改。確定要切換嗎？")) return;
+        setDirty(false);
+      }
       curStep = stepKey;
       stepBtns.forEach(([k, btn]) => btn.classList.toggle("active", k === curStep));
       const stepInfo = STEPS.find(([k]) => k === curStep);

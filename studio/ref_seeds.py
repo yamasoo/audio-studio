@@ -28,6 +28,8 @@ def _t(
         "era": era,
         "role": role,
         "bpm": bpm,
+        "provenance": "curated_seed",
+        "field_confidence": {"bpm": "curated_reference", "key": "curated_reference", "style_traits": "curated_reference"},
         "key": key,
         "time_signature": ts,
         "energy_curve": curve,
@@ -282,7 +284,7 @@ CLASSIC_PACKS: list[dict[str, Any]] = [
             ),
             _t(
                 "ref_flamenco", "西班牙佛朗明哥烈焰吉他", "安達盧西亞佛朗明哥", "佛朗明哥", "70-80s", "單曲",
-                132, "E minor", "3/4", [5, 6, 8, 10, 7, 8, 10, 8],
+                132, "E Phrygian", "3/4", [5, 6, 8, 10, 7, 8, 10, 8],
                 "疾風驟雨般的尼龍吉他掃弦、清脆擊掌（Palmas）與木箱鼓，狂熱奔放又帶吉普賽悲情。",
                 "Fiery Spanish Flamenco, 132 bpm, virtuosic nylon-string acoustic guitar rasgueado strumming, crisp rhythmic handclaps (palmas), punchy cajon percussion, passionate Phrygian-mode drama.",
                 ["synthwave", "lo-fi hip-hop"],

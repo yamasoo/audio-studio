@@ -33,8 +33,11 @@
   }
 
   function chordToMidis(sym) {
-    // MD-03 修正：最長匹配（maj7 / min7 / m7 / dim / aug 優先於單字元 m）
-    const m = /^([A-G])([#b]?)(maj7|min7|m7|dim|aug|min|maj|m|7)?/i.exec((sym || "").trim());
+    // MD-03 修正：支援 maj7/min7/m7b5/m7/dim7/dim/aug/sus4/sus2/add9 與轉位低音（如 C/G、Dm/F）
+    const parts = String(sym || "").trim().split("/");
+    const main = parts[0] || "";
+    const bassPart = parts[1] || "";
+    const m = /^([A-G])([#b]?)(maj7|min7|m7b5|m7|dim7|dim|aug|sus4|sus2|add9|min|maj|m|7)?/i.exec(main);
     if (!m) return [];
     let root = BASE_SEMI[m[1].toUpperCase()];
     if (root == null) return [];
@@ -42,13 +45,32 @@
     if (m[2] === "b") root -= 1;
     const base = 48 + root; // C3 區間做溫暖伴奏
     const q = (m[3] || "").toLowerCase();
-    if (q === "m" || q === "min") return [base, base + 3, base + 7];
-    if (q === "m7" || q === "min7") return [base, base + 3, base + 7, base + 10];
-    if (q === "dim") return [base, base + 3, base + 6];
-    if (q === "aug") return [base, base + 4, base + 8];
-    if (q === "7") return [base, base + 4, base + 7, base + 10];
-    if (q === "maj7") return [base, base + 4, base + 7, base + 11];
-    return [base, base + 4, base + 7];
+    let notes;
+    if (q === "m" || q === "min") notes = [base, base + 3, base + 7];
+    else if (q === "m7" || q === "min7") notes = [base, base + 3, base + 7, base + 10];
+    else if (q === "m7b5") notes = [base, base + 3, base + 6, base + 10];
+    else if (q === "dim") notes = [base, base + 3, base + 6];
+    else if (q === "dim7") notes = [base, base + 3, base + 6, base + 9];
+    else if (q === "aug") notes = [base, base + 4, base + 8];
+    else if (q === "sus4") notes = [base, base + 5, base + 7];
+    else if (q === "sus2") notes = [base, base + 2, base + 7];
+    else if (q === "add9") notes = [base, base + 4, base + 7, base + 14];
+    else if (q === "7") notes = [base, base + 4, base + 7, base + 10];
+    else if (q === "maj7") notes = [base, base + 4, base + 7, base + 11];
+    else notes = [base, base + 4, base + 7];
+
+    // 處理轉位／指定低音（例如 C/G → 在 C2 區間加上 G2 低音）
+    if (bassPart) {
+      const bm = /^([A-G])([#b]?)/.exec(bassPart.trim());
+      if (bm && BASE_SEMI[bm[1].toUpperCase()] != null) {
+        let bs = BASE_SEMI[bm[1].toUpperCase()];
+        if (bm[2] === "#") bs += 1;
+        if (bm[2] === "b") bs -= 1;
+        const bassMidi = 36 + bs; // C2 區間低音
+        notes = [bassMidi, ...notes];
+      }
+    }
+    return notes;
   }
 
   function parseABC(text) {
@@ -274,5 +296,5 @@
     activeTimer = requestAnimationFrame(tick);
   }
 
-  window.ASAbcPlayer = { parseABC, drawContour, play, stop };
+  window.ASAbcPlayer = { parseABC, chordToMidis, drawContour, play, stop };
 })();

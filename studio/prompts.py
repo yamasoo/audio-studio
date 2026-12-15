@@ -168,13 +168,26 @@ def build_plan_prompts(
         )
 
     if reference_card:
+        src_kind = reference_card.get("source") or reference_card.get("provenance") or "curated_seed"
+        if src_kind == "audio_analyzed":
+            ref_hdr = "【本機音檔實測參考曲（BPM 與能量曲線為實測數據，請忠實貼近其聽感）】"
+            bpm_lbl = "實測 BPM"
+        elif src_kind == "web_assisted":
+            ref_hdr = "【網路資料輔助整理之參考曲（背景來自公開資料，BPM／調性為輔助估計）】"
+            bpm_lbl = "參考 BPM（估計）"
+        elif src_kind == "ai_estimated":
+            ref_hdr = "【AI 推估參考曲（未查得外部實測資料，僅作大方向參考）】"
+            bpm_lbl = "推估 BPM"
+        else:
+            ref_hdr = "【風格範本參考曲（作為曲風與結構基準）】"
+            bpm_lbl = "參考 BPM"
         extra_blocks.append(
-            f"【已查證的參考曲卡片（最高優先級，嚴禁偏離其真實聽感）】\n"
+            f"{ref_hdr}\n"
             f"- 曲目：{reference_card.get('title')}（{reference_card.get('work', '')} / {reference_card.get('role', '')}）\n"
-            f"- 真實 BPM：{reference_card.get('bpm')} | 調性：{reference_card.get('key')} | 能量曲線：{reference_card.get('energy_curve')}\n"
+            f"- {bpm_lbl}：{reference_card.get('bpm')} | 調性：{reference_card.get('key')} | 能量曲線：{reference_card.get('energy_curve')}\n"
             f"- 白話聽感：{reference_card.get('mood_summary')}\n"
             f"- 英文音樂特徵：{reference_card.get('style_traits')}\n"
-            + (f"- 嚴禁出現的錯誤元素：{', '.join(reference_card.get('avoid') or [])}" if reference_card.get("avoid") else "")
+            + (f"- 避免出現的衝突元素：{', '.join(reference_card.get('avoid') or [])}" if reference_card.get("avoid") else "")
         )
 
     cards_section = ("\n\n" + "\n\n".join(extra_blocks)) if extra_blocks else ""

@@ -23,7 +23,7 @@
         FE.api("/api/basalt/status").catch(() => ({})),
       ]);
     } catch (err) {
-      AS.fail(err);
+      AS.renderLoadError(view, err, () => AS.renderSettings(view));
       return;
     }
 
@@ -299,8 +299,10 @@
               class: "btn btn-sm",
               type: "button",
               onclick: async () => {
-                await FE.api("/api/comfy/stop", { method: "POST" });
-                cmfOut.textContent = "已停止 Audio Studio 開啟的 ComfyUI";
+                try {
+                  await FE.api("/api/comfy/stop", { method: "POST" });
+                  cmfOut.textContent = "已停止 Audio Studio 開啟的 ComfyUI";
+                } catch (err) { AS.fail(err); }
               },
             }, "⏹ 停止 ComfyUI"),
           ]),

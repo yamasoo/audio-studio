@@ -54,21 +54,72 @@ class TestTheoryAndProviders(unittest.TestCase):
             ("F#m", "F# minor"),
             ("A min", "A minor"),
             ("A小調", "A minor"),
+            ("D Dorian", "D Dorian"),
+            ("E Phrygian", "E Phrygian"),
+            ("F Lydian", "F Lydian"),
             ("", "C major"),
         ]
         for raw, expected in cases:
             with self.subTest(raw=raw):
                 self.assertEqual(theory.normalize_keyscale(raw), expected)
+        # MD-13 回歸測試：12/8、9/8、5/4、7/8 不被強制折回 4/4
+        self.assertEqual(theory.normalize_timesig("12/8"), "12/8")
+        self.assertEqual(theory.normalize_timesig("9/8"), "9/8")
+        self.assertEqual(theory.normalize_timesig("5/4"), "5/4")
         self.assertEqual(theory.clamp_bpm(999), 210)
         self.assertEqual(theory.clamp_bpm(10), 55)
 
+    def test_md07_chord_and_bar_validation(self):
+        # MD-07 回歸測試：驗證和弦進行符號與總小節數／預估曲長
+        clean, bad = theory.validate_chord_progression("Cmaj7 - C/G - Csus4 - INVALID_XYZ - Am7")
+        self.assertEqual(clean, "Cmaj7 - C/G - Csus4 - Am7")
+        self.assertEqual(bad, ["INVALID_XYZ"])
+        prop = theory.normalize_spec_proposal({
+            "theory": {"bpm": 120, "key": "D Dorian", "time_signature": "12/8", "chord_progression_core": "Dm7 - G7 - NOPE"},
+            "sections": [{"name": "短歌", "tag": "[Chorus]", "bars": 4, "energy": 8, "chords": "Dm7 - BAD!"}],
+        })
+        self.assertEqual(prop["theory"]["key"], "D Dorian")
+        self.assertEqual(prop["theory"]["time_signature"], "12/8")
+        self.assertEqual(prop["theory"]["total_bars"], 4)
+        self.assertTrue(any("無效符號" in w for w in prop["theory"]["warnings"]))
+        self.assertTrue(any("偏短" in w for w in prop["theory"]["warnings"]))
+
     def test_resolve_api_key_env_allowlist(self):
-        # SEC-02 回歸測試：禁止讀取任意環境變數（如 AWS_SECRET_ACCESS_KEY）
-        with mock.patch.dict("os.environ", {"AWS_SECRET_ACCESS_KEY": "leaked!", "DEEPSEEK_API_KEY": "sk-ok", "CUSTOM_LLM_API_KEY": "sk-custom"}, clear=False):
+        # SEC-02 回歸測試：精確白名單（不允許任意 *_API_KEY）、不跨 App 讀 Keyring、驗證 Provider URL
+        with mock.patch.dict("os.environ", {"AWS_SECRET_ACCESS_KEY": "leaked!", "DEEPSEEK_API_KEY": "sk-ok", "RANDOM_CUSTOM_API_KEY": "sk-blocked"}, clear=False):
             self.assertEqual(config.resolve_api_key("test_sec_prov", "AWS_SECRET_ACCESS_KEY"), ("", ""))
-            self.assertEqual(config.resolve_api_key("test_sec_prov", "PATH"), ("", ""))
+            self.assertEqual(config.resolve_api_key("test_sec_prov", "RANDOM_CUSTOM_API_KEY"), ("", ""))
             self.assertEqual(config.resolve_api_key("test_sec_prov", "DEEPSEEK_API_KEY"), ("sk-ok", "env:DEEPSEEK_API_KEY"))
-            self.assertEqual(config.resolve_api_key("test_sec_prov", "CUSTOM_LLM_API_KEY"), ("sk-custom", "env:CUSTOM_LLM_API_KEY"))
+        self.assertEqual(config.KEYRING_SERVICES, ("audio-studio",))
+        self.assertEqual(config.validate_provider_url("http://127.0.0.1:8080/v1/"), "http://127.0.0.1:8080/v1")
+        self.assertEqual(config.validate_provider_url("https://api.deepseek.com/v1"), "https://api.deepseek.com/v1")
+        for bad_url in ("file:///etc/passwd", "http://169.254.169.254/latest", "http://evil.example.com/v1"):
+            with self.assertRaises(ValueError):
+                config.validate_provider_url(bad_url)
+
+    def test_sec01_config_whitelist_and_launch_cmd(self):
+        # SEC-01 回歸測試：禁止寫入未授權頂層設定鍵與注入危險 launch_cmd
+        with self.assertRaises(ValueError):
+            config.sanitize_config_update({"evil_key": 123})
+        with self.assertRaises(ValueError):
+            config.validate_launch_cmd("cmd.exe /c calc.exe")
+        with self.assertRaises(ValueError):
+            config.validate_launch_cmd("python.exe main.py & calc.exe")
+        self.assertEqual(config.validate_launch_cmd("python.exe main.py --port 8188"), "python.exe main.py --port 8188")
+
+    def test_sec05_ast_style_import_never_executes_code(self):
+        # SEC-05 回歸測試：惡意 prompt_data.py 不可被執行，僅解析字面量 dict
+        with tempfile.TemporaryDirectory() as tmp:
+            evil_py = Path(tmp) / "prompt_data.py"
+            marker = Path(tmp) / "pwned.txt"
+            evil_py.write_text(
+                f"import pathlib\npathlib.Path(r'{marker}').write_text('pwned')\n"
+                "GENRE_DATA = {'Rock_搖滾': {'bpm': (120, 140), 'instruments': ['guitar'], 'vibes': ['energetic']}}\n",
+                encoding="utf-8",
+            )
+            res = styles.import_from_comfy_prompt_data(evil_py)
+            self.assertFalse(marker.exists(), "AST parser must NEVER execute external Python code!")
+            self.assertEqual(len(res["genres"]), 1)
 
     def test_sanitize_style_prompt_strips_cjk(self):
         # E7 驗證：移除誤混入的簡繁中文與日文字元
@@ -270,7 +321,18 @@ class TestProjectLifecycle(unittest.TestCase):
             song = project.create_song("防呆測試曲", cfg=cfg)
             sid = song["meta"]["id"]
             import time as _t
-            # A-03：未定稿時 export fallback 優先挑正式版而非較新的草稿
+            # A-03：不存在的 cand_id 必須直接報 404/FileNotFoundError（不靜默 fall through）
+            with self.assertRaises(FileNotFoundError):
+                project.export_song_zip(sid, audio_format="flac", cand_id="cand_20261215_000000_aaaaa", cfg=cfg)
+
+            # A-03：只有草稿時未帶 allow_draft 禁止匯出，帶 allow_draft=True 才允許
+            c_only_draft = project.add_candidate(sid, b"DRAFT_ONLY", ".flac", {"engine": "acestep", "seed": 99, "is_draft": True}, cfg=cfg)
+            with self.assertRaises(FileNotFoundError):
+                project.export_song_zip(sid, audio_format="flac", cfg=cfg)
+            _, _, emeta_d = project.export_song_zip(sid, audio_format="flac", allow_draft=True, cfg=cfg)
+            self.assertEqual(emeta_d["source"], f"latest_draft:{c_only_draft['id']}")
+
+            # A-03：有正式母帶時優先挑正式版而非較新的草稿
             c_master = project.add_candidate(sid, b"MASTER_WAV", ".wav", {"engine": "yue2", "seed": 1, "is_draft": False, "lyrics_snapshot": "[Chorus]\n正式版歌詞"}, cfg=cfg)
             _t.sleep(0.02)
             _c_draft = project.add_candidate(sid, b"DRAFT_FLAC", ".flac", {"engine": "acestep", "seed": 2, "is_draft": True, "lyrics_snapshot": "[Chorus]\n草稿版歌詞"}, cfg=cfg)
@@ -357,7 +419,26 @@ class TestStylesAndReferences(unittest.TestCase):
             res = references.lookup_web_reference("完全查不到的測試曲")
         self.assertEqual(res["fact_count"], 0)
         self.assertEqual(res["source"], "ai_estimated")
+        self.assertEqual(res["field_confidence"]["bpm"], "ai_estimated")
         self.assertIn("AI 推估", res["sources"][0])
+
+        # MD-04：有外部事實時標為 web_assisted 並區分逐欄位信心
+        with mock.patch.object(references, "_search_musicbrainz", return_value=[{"title": "Test", "artist": "Art", "tags": []}]), \
+             mock.patch.object(references, "_search_wikipedia", return_value=[]), \
+             mock.patch.object(references, "_search_animethemes", return_value=[]), \
+             mock.patch.object(providers, "chat", return_value=(fake_llm, {"model": "mock"})):
+            res2 = references.lookup_web_reference("有查到條目的測試曲")
+        self.assertEqual(res2["source"], "web_assisted")
+        self.assertEqual(res2["field_confidence"]["title"], "web_sourced")
+        self.assertEqual(res2["field_confidence"]["bpm"], "ai_estimated")
+
+    def test_md05_seed_provenance_and_flamenco_key(self):
+        # MD-05 回歸測試：內建種子曲皆標註 provenance，且佛朗明哥為 E Phrygian 不再矛盾
+        from studio import ref_seeds
+        all_tracks = [t for p in ref_seeds.CLASSIC_PACKS for t in p["tracks"]]
+        self.assertTrue(all(t.get("provenance") == "curated_seed" for t in all_tracks))
+        flam = next(t for t in all_tracks if t["id"] == "ref_flamenco")
+        self.assertEqual(flam["key"], "E Phrygian")
 
 
 class TestFastAPIAndJobs(unittest.TestCase):

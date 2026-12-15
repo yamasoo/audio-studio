@@ -5,15 +5,22 @@ from __future__ import annotations
 import re
 from typing import Any
 
-VALID_KEYSCALES = {
-    "C major", "C# major", "Db major", "D major", "D# major", "Eb major",
-    "E major", "F major", "F# major", "Gb major", "G major", "G# major",
-    "Ab major", "A major", "A# major", "Bb major", "B major",
-    "C minor", "C# minor", "Db minor", "D minor", "D# minor", "Eb minor",
-    "E minor", "F minor", "F# minor", "Gb minor", "G minor", "G# minor",
-    "Ab minor", "A minor", "A# minor", "Bb minor", "B minor",
+_VALID_ROOTS = {
+    "C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B",
 }
+_MODE_CANON = {
+    "dorian": "Dorian",
+    "phrygian": "Phrygian",
+    "lydian": "Lydian",
+    "mixolydian": "Mixolydian",
+    "locrian": "Locrian",
+    "harmonic minor": "Harmonic minor",
+}
+VALID_KEYSCALES = {f"{r} {q}" for r in _VALID_ROOTS for q in ("major", "minor", *_MODE_CANON.values())}
 
+_CHORD_TOKEN_RE = re.compile(
+    r"^(?:[A-G][#b]?(?:maj7|min7|m7b5|m7|dim7|dim|aug|sus4|sus2|add9|min|maj|m|7|9|11|13)?(?:/[A-G][#b]?)?|[ivIV]{1,3}[°o+]?7?)$"
+)
 _SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
 _CJK_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af]")
 _EN_WORD_RE = re.compile(r"[A-Za-z]+")
@@ -21,37 +28,56 @@ _STAGE_NOTE_RE = re.compile(r"^\s*[\(（].*[\)）]\s*$")
 
 
 def normalize_keyscale(raw: str) -> str:
-    """P0 (MD-01) 修正：最長匹配＋詞邊界，確保 C major / D major / Bb major 永遠不會被誤判成小調！"""
+    """P0 (MD-01) + MD-13 修正：最長匹配＋詞邊界，保留大調、小調與教會調式（Dorian / Phrygian 等）。"""
     s = (raw or "").strip()
     if not s:
         return "C major"
-    # 必須先匹配完整詞 (major/maj/minor/min) 再匹配單字元 m，並要求詞邊界
     m = re.match(
-        r"^([A-Ga-g])([#b]?)\s*(?:(major|maj|大調)|(minor|min|小調)|(m)(?![a-zA-Z]))?",
+        r"^([A-Ga-g])([#b]?)\s*(?:(harmonic\s+minor|dorian|phrygian|lydian|mixolydian|locrian)|(major|maj|大調)|(minor|min|小調)|(m)(?![a-zA-Z]))?",
         s,
         flags=re.IGNORECASE,
     )
     if not m:
         return "C major"
     root = m.group(1).upper() + (m.group(2) or "")
-    is_major = bool(m.group(3))
-    is_minor = bool(m.group(4) or m.group(5))
+    if root not in _VALID_ROOTS:
+        return "C major"
+    if m.group(3):
+        mode_key = re.sub(r"\s+", " ", m.group(3).lower())
+        return f"{root} {_MODE_CANON[mode_key]}"
+    is_major = bool(m.group(4))
+    is_minor = bool(m.group(5) or m.group(6))
     if is_minor and not is_major:
-        cand = f"{root} minor"
-    else:
-        cand = f"{root} major"
-    return cand if cand in VALID_KEYSCALES else "C major"
+        return f"{root} minor"
+    return f"{root} major"
+
+
+_VALID_TIMESIGS = ("2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8")
 
 
 def normalize_timesig(raw: str) -> str:
+    """MD-13 修正：支援常見複拍子與不規則拍號（含 12/8、9/8、5/4、7/8），不再一律折回 4/4。"""
     s = (raw or "4/4").strip()
-    if s in ("2/4", "2"):
-        return "2/4"
-    if s in ("3/4", "3"):
-        return "3/4"
-    if s in ("6/8", "6"):
-        return "6/8"
-    return "4/4"
+    if s in _VALID_TIMESIGS:
+        return s
+    short_map = {"2": "2/4", "3": "3/4", "4": "4/4", "5": "5/4", "6": "6/8", "7": "7/8", "9": "9/8", "12": "12/8"}
+    return short_map.get(s, "4/4")
+
+
+def validate_chord_progression(raw: str) -> tuple[str, list[str]]:
+    """MD-07 修正：驗證和弦進行符號（支援 C/G、Am7、Csus4 與羅馬級數 I-V-vi-IV），回傳 (清理後字串, 無效符號列表)。"""
+    text = (raw or "").strip()
+    if not text:
+        return "", []
+    tokens = [t.strip() for t in re.split(r"[\s,|→\u2192\-–—]+", text) if t.strip()]
+    valid: list[str] = []
+    invalid: list[str] = []
+    for tok in tokens:
+        if _CHORD_TOKEN_RE.match(tok):
+            valid.append(tok)
+        else:
+            invalid.append(tok)
+    return " - ".join(valid), invalid
 
 
 def acestep_timesig(raw: str) -> str:
@@ -131,6 +157,28 @@ def normalize_spec_proposal(raw: dict[str, Any]) -> dict[str, Any]:
             {"name": "尾奏", "tag": "[Outro]", "bars": 4, "energy": 4, "chords": "IV - I", "role": "收尾餘韻", "arrangement": "樂器漸弱", "max_lines": 1},
         ]
 
+    # MD-07 修正：驗證核心與分段和弦符號、加總小節數並估算曲長
+    theory_warnings: list[str] = []
+    core_chords_raw = str(theory.get("chord_progression_core") or "").strip()
+    core_chords_clean, bad_core = validate_chord_progression(core_chords_raw)
+    if bad_core:
+        theory_warnings.append(f"核心和弦含無效符號已略過：{', '.join(bad_core[:4])}")
+    for sec in sections:
+        if sec.get("chords"):
+            c_clean, c_bad = validate_chord_progression(sec["chords"])
+            if c_clean:
+                sec["chords"] = c_clean
+            if c_bad:
+                theory_warnings.append(f"{sec.get('tag', '')} 和弦含無效符號：{', '.join(c_bad[:3])}")
+
+    total_bars = sum(int(s.get("bars") or 0) for s in sections)
+    beats_per_bar = 3.0 if ts in ("3/4", "6/8") else (2.0 if ts == "2/4" else (5.0 if ts == "5/4" else 4.0))
+    est_sec = int(round((total_bars * beats_per_bar / max(55, bpm)) * 60.0))
+    if total_bars < 16:
+        theory_warnings.append(f"總小節數偏短（{total_bars} 小節，約 {est_sec} 秒），建議至少 24 小節以上")
+    elif total_bars > 160:
+        theory_warnings.append(f"總小節數過長（{total_bars} 小節，約 {est_sec} 秒），可能超出模型單次長度上限")
+
     return {
         "id": str(raw.get("id") or "A"),
         "label": str(raw.get("label") or "方案 A"),
@@ -145,8 +193,11 @@ def normalize_spec_proposal(raw: dict[str, Any]) -> dict[str, Any]:
             "key": key,
             "time_signature": ts,
             "scale_mood": str(theory.get("scale_mood") or "").strip(),
-            "chord_progression_core": str(theory.get("chord_progression_core") or "").strip(),
+            "chord_progression_core": core_chords_clean or core_chords_raw,
             "rhythm_feel": str(theory.get("rhythm_feel") or "").strip(),
+            "total_bars": total_bars,
+            "estimated_duration_sec": est_sec,
+            "warnings": theory_warnings,
         },
         "sections": sections,
         "provider_id": str(raw.get("provider_id") or ""),

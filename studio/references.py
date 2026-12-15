@@ -442,8 +442,15 @@ def lookup_web_reference(query: str, provider_id: str | None = None) -> dict[str
         raise RuntimeError("查證整理失敗，模型未回傳 JSON")
 
     fact_count = len(facts) + len(mb) + len(at)
-    # MD-04 修正：查到 0 筆外部事實時，嚴禁標成 web_verified，必須誠實標為 ai_estimated
-    parsed["source"] = "web_verified" if fact_count > 0 else "ai_estimated"
+    # MD-04 修正：區分 web_assisted（曲名背景有外部事實，BPM/調性為 AI 估計）與 ai_estimated（0 筆外部事實）
+    parsed["source"] = "web_assisted" if fact_count > 0 else "ai_estimated"
+    parsed["field_confidence"] = {
+        "title": "web_sourced" if fact_count > 0 else "ai_estimated",
+        "artist": "web_sourced" if fact_count > 0 else "ai_estimated",
+        "bpm": "ai_estimated",
+        "key": "ai_estimated",
+        "style_traits": "web_assisted" if fact_count > 0 else "ai_estimated",
+    }
     parsed["sources"] = sources_list if fact_count > 0 else ["⚠️ 未在公開資料庫查到條目，以下為 AI 推估（建議上傳本機 MP3 實測）"]
     parsed["model_name"] = prov.get("model", "")
     parsed["fact_count"] = fact_count

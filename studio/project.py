@@ -405,11 +405,10 @@ def export_song_zip(
     song_id: str,
     audio_format: str = "mp3",
     cand_id: str = "",
+    allow_draft: bool = False,
     cfg: dict[str, Any] | None = None,
 ) -> tuple[bytes, str, dict[str, str]]:
-    """N1 & N3 修正：匯出時優先使用該音檔對應的快照（lyrics_snapshot / style_prompt / bpm / key），
-    並回傳清楚的匯出說明 metadata（來源是否為定稿、是否因缺 ffmpeg 退回原格式）。
-    """
+    """N1 & N3 & A-03 修正：匯出時優先使用該音檔對應的快照；指定不存在的 cand_id 直接報錯，無母帶時除非 allow_draft=True 不偷匯草稿。"""
     sdir = safe_song_dir(song_id, cfg)
     song = load_song(song_id, cfg)
     meta = song["meta"]
@@ -428,6 +427,8 @@ def export_song_zip(
                 snap = _read_json(sdir / "candidates" / f"{cid}.json") or {}
                 source_kind = f"candidate:{cid}"
                 break
+        if src_audio is None:
+            raise FileNotFoundError(f"找不到指定的候選版本：{cid}")
     if src_audio is None:
         for ext in ("flac", "wav", "mp3", "ogg", "opus"):
             p = sdir / "final" / f"master.{ext}"
@@ -437,10 +438,10 @@ def export_song_zip(
                 source_kind = "final"
                 break
     if src_audio is None:
-        # A-03 修正：無定稿時優先挑選「最新正式母帶 (not is_draft)」，都沒有才退回最新試聽稿
+        # A-03 修正：無定稿時優先挑「最新正式母帶 (not is_draft)」；若只有草稿則需明確 allow_draft=True
         cands = song.get("candidates") or []
         masters = [c for c in cands if not c.get("is_draft")]
-        pick = masters[0] if masters else (cands[0] if cands else None)
+        pick = masters[0] if masters else (cands[0] if (allow_draft and cands) else None)
         if pick:
             p = sdir / "candidates" / pick["audio_file"]
             if p.is_file():
@@ -448,6 +449,8 @@ def export_song_zip(
                 snap = pick
                 prefix = "latest_master" if not pick.get("is_draft") else "latest_draft"
                 source_kind = f"{prefix}:{pick.get('id', '')}"
+        elif cands and not allow_draft:
+            raise FileNotFoundError("目前僅有試聽草稿，尚未產出正式母帶；若確定要匯出試聽稿，請勾選／加上 allow_draft=true。")
     if src_audio is None:
         raise FileNotFoundError("這首歌還沒有任何渲染好的音檔可匯出。")
 
