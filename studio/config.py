@@ -129,14 +129,22 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "generate_audio_codes": True,
         },
         "moss": {
-            "unet_name": "",
-            "clip_name": "",
-            "vae_name": "",
-            "steps": 25,
-            "cfg": 2.5,
-            "sampler": "er_sde",
+            "unet_name": "hassakuMoss2_int8_convrot.safetensors",
+            "clip_name": "qwen3.5_9b_w4a8_gptq.safetensors",
+            "vae_name": "flux2-vae_small.safetensors",
+            "steps": 6,
+            "cfg": 1.5,
+            "sampler": "euler",
             "scheduler": "simple",
-            "negative": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+            "negative": "",
+            "loras": [
+                {
+                    "name": "moss_image_sft_4step_v2.0.safetensors",
+                    "strength": 1.0,
+                    "on": True,
+                    "trigger": "",
+                }
+            ],
         },
     },
     "defaults": {

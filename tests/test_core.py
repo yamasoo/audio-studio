@@ -252,33 +252,57 @@ class TestComfyGraphs(unittest.TestCase):
             self.assertIn(("/interrupt", {}), calls)
 
     def test_moss_cover_graph_and_model_guess(self):
-        # 驗證 MOSS-Image 封面 Graph 對齊 Novel Studio moss.api.json 與 /object_info 自動偵測
+        # 驗證 MOSS-ALT 封面 Graph（含 LoraLoaderModelOnly 串接與觸發詞）與 /object_info 自動偵測
         g, sd = comfy.build_moss_cover_graph(
             prompt='{"summary":{"caption":"Anime poster"},"items":[{"label":"text","caption":"top","text":"破曉"}]}',
-            moss_cfg={"unet_name": "moss_image_bf16.safetensors", "clip_name": "qwen3.5_9b.safetensors", "vae_name": "flux2-vae.safetensors", "steps": 25, "cfg": 2.5},
+            moss_cfg={
+                "unet_name": "hassakuMoss2_int8_convrot.safetensors",
+                "clip_name": "qwen3.5_9b_w4a8_gptq.safetensors",
+                "vae_name": "flux2-vae_small.safetensors",
+                "steps": 6,
+                "cfg": 1.5,
+                "sampler": "euler",
+                "scheduler": "simple",
+                "loras": [
+                    {"name": "moss_image_sft_4step_v2.0.safetensors", "strength": 1.0, "on": True, "trigger": ""},
+                    {"name": "style_retro.safetensors", "strength": 0.75, "on": True, "trigger": "retro_vinyl"},
+                    {"name": "disabled.safetensors", "strength": 1.0, "on": False, "trigger": "ignored"},
+                ],
+            },
             aspect="16:9",
             seed=4242,
         )
         self.assertEqual(sd, 4242)
         self.assertEqual(g["2"]["inputs"]["type"], "moss_image")
+        self.assertEqual(g["20"]["class_type"], "LoraLoaderModelOnly")
+        self.assertEqual(g["20"]["inputs"]["lora_name"], "moss_image_sft_4step_v2.0.safetensors")
+        self.assertEqual(g["21"]["inputs"]["model"], ["20", 0])
+        self.assertEqual(g["8"]["inputs"]["model"], ["21", 0])
+        self.assertEqual(g["8"]["inputs"]["steps"], 6)
+        self.assertEqual(g["8"]["inputs"]["sampler_name"], "euler")
+        self.assertIn("retro_vinyl", g["5"]["inputs"]["text"])
+        self.assertNotIn("ignored", g["5"]["inputs"]["text"])
         self.assertEqual(g["7"]["class_type"], "EmptyFlux2LatentImage")
         self.assertEqual((g["7"]["inputs"]["width"], g["7"]["inputs"]["height"]), (1280, 720))
-        self.assertEqual(g["8"]["inputs"]["sampler_name"], "er_sde")
 
         def fake_obj(base, path, data=None, timeout=8, raw=False):
             if "UNETLoader" in path:
-                return {"UNETLoader": {"input": {"required": {"unet_name": [["other.safetensors", "moss_image_fp8.safetensors"]]}}}}
+                return {"UNETLoader": {"input": {"required": {"unet_name": [["other.safetensors", "hassakuMoss2_int8_convrot.safetensors"]]}}}}
             if "CLIPLoader" in path:
-                return {"CLIPLoader": {"input": {"required": {"clip_name": [["qwen3.5_9b_fp8.safetensors"]]}}}}
+                return {"CLIPLoader": {"input": {"required": {"clip_name": [["qwen3.5_9b_w4a8_gptq.safetensors"]]}}}}
             if "VAELoader" in path:
-                return {"VAELoader": {"input": {"required": {"vae_name": [["flux2-vae.safetensors"]]}}}}
+                return {"VAELoader": {"input": {"required": {"vae_name": [["flux2-vae_small.safetensors"]]}}}}
+            if "LoraLoaderModelOnly" in path:
+                return {"LoraLoaderModelOnly": {"input": {"required": {"lora_name": [["moss_image_sft_4step_v2.0.safetensors"]]}}}}
             return {}
 
         with mock.patch.object(comfy, "_req", side_effect=fake_obj):
             det = comfy.guess_moss_models("http://127.0.0.1:8188")
-        self.assertEqual(det["unet_name"], "moss_image_fp8.safetensors")
-        self.assertEqual(det["clip_name"], "qwen3.5_9b_fp8.safetensors")
-        self.assertEqual(det["vae_name"], "flux2-vae.safetensors")
+        self.assertEqual(det["unet_name"], "hassakuMoss2_int8_convrot.safetensors")
+        self.assertEqual(det["clip_name"], "qwen3.5_9b_w4a8_gptq.safetensors")
+        self.assertEqual(det["vae_name"], "flux2-vae_small.safetensors")
+        self.assertEqual(det["lora_4step"], "moss_image_sft_4step_v2.0.safetensors")
+        self.assertIn("moss_image_sft_4step_v2.0.safetensors", det["available"]["loras"])
 
 
 class TestProjectLifecycle(unittest.TestCase):

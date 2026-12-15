@@ -178,12 +178,63 @@
     const y2 = cmf.yue2 || {};
     const ace = cmf.acestep || {};
     const moss = cmf.moss || {};
-    const mossUnetIn = h("input", { type: "text", value: moss.unet_name || "", placeholder: "留空則出圖時自動偵測 moss_image…" });
-    const mossClipIn = h("input", { type: "text", value: moss.clip_name || "", placeholder: "留空則自動偵測 qwen3.5_9b…" });
-    const mossVaeIn = h("input", { type: "text", value: moss.vae_name || "", placeholder: "留空則自動偵測 flux2-vae…" });
-    const mossStepsIn = h("input", { type: "number", value: String(moss.steps || 25), min: "8", max: "60" });
-    const mossCfgIn = h("input", { type: "number", step: "0.1", value: String(moss.cfg || 2.5), min: "1.0", max: "10.0" });
+    const dlUnetId = "as-moss-unets";
+    const dlClipId = "as-moss-clips";
+    const dlVaeId = "as-moss-vaes";
+    const dlLoraId = "as-moss-loras";
+    const dlSamplerId = "as-moss-samplers";
+    const dlSchedId = "as-moss-schedulers";
+    const dlUnet = h("datalist", { id: dlUnetId });
+    const dlClip = h("datalist", { id: dlClipId });
+    const dlVae = h("datalist", { id: dlVaeId });
+    const dlLora = h("datalist", { id: dlLoraId });
+    const dlSampler = h("datalist", { id: dlSamplerId });
+    const dlSched = h("datalist", { id: dlSchedId });
+
+    function fillDatalist(dl, items) {
+      dl.replaceChildren(...(items || []).map((v) => h("option", { value: v })));
+    }
+    fillDatalist(dlSampler, ["euler", "er_sde", "dpmpp_2m", "uni_pc"]);
+    fillDatalist(dlSched, ["simple", "sgm_uniform", "normal", "beta"]);
+
+    const mossUnetIn = h("input", { type: "text", list: dlUnetId, value: moss.unet_name || "", placeholder: "點上方「讀取清單」挑選 UNET 模型…" });
+    const mossClipIn = h("input", { type: "text", list: dlClipId, value: moss.clip_name || "", placeholder: "點上方「讀取清單」挑選 Qwen3.5 9B CLIP…" });
+    const mossVaeIn = h("input", { type: "text", list: dlVaeId, value: moss.vae_name || "", placeholder: "點上方「讀取清單」挑選 Flux2 VAE…" });
+    const mossStepsIn = h("input", { type: "number", value: String(moss.steps || 6), min: "1", max: "60" });
+    const mossCfgIn = h("input", { type: "number", step: "0.1", value: String(moss.cfg || 1.5), min: "1.0", max: "10.0" });
+    const mossSamplerIn = h("input", { type: "text", list: dlSamplerId, value: moss.sampler || "euler" });
+    const mossSchedIn = h("input", { type: "text", list: dlSchedId, value: moss.scheduler || "simple" });
     const mossOut = h("div", { class: "small muted as-mt" }, "");
+
+    // 多組 LoRA 管理（完全對齊 Novel Studio MOSS-ALT 的 loras 結構）
+    const mossLoras = (Array.isArray(moss.loras) ? moss.loras : []).map((x) => ({
+      name: String((x && x.name) || ""),
+      strength: Number((x && x.strength) != null ? x.strength : 1.0),
+      on: x && x.on !== undefined ? !!x.on : true,
+      trigger: String((x && x.trigger) || ""),
+    }));
+    const loraRowsHost = h("div", { class: "as-mt" });
+
+    function paintMossLoras() {
+      if (!mossLoras.length) {
+        loraRowsHost.replaceChildren(h("div", { class: "small muted" }, "目前未掛載任何 LoRA（可點「＋ 新增 LoRA」掛載 4-step 加速或畫風 LoRA）。"));
+        return;
+      }
+      loraRowsHost.replaceChildren(
+        ...mossLoras.map((lo, idx) => {
+          const onBox = h("input", { type: "checkbox", checked: !!lo.on, title: "啟用／停用此 LoRA", "aria-label": "啟用此 LoRA", onchange: () => { lo.on = onBox.checked; } });
+          const nameIn = h("input", { type: "text", list: dlLoraId, class: "as-grow", value: lo.name, placeholder: "選擇或輸入 LoRA 檔名（例：moss_image_sft_4step_v2.0.safetensors）", oninput: () => { lo.name = nameIn.value.trim(); } });
+          const strIn = h("input", { type: "number", step: "0.05", min: "-2", max: "2", value: String(lo.strength), style: "width:82px", title: "強度（strength）", oninput: () => { lo.strength = Number(strIn.value) || 1.0; } });
+          const trigIn = h("input", { type: "text", value: lo.trigger, placeholder: "觸發詞（選填）", style: "max-width:190px", oninput: () => { lo.trigger = trigIn.value; } });
+          const delBtn = h("button", {
+            class: "btn btn-sm btn-ghost", type: "button", "aria-label": "移除此 LoRA",
+            onclick: () => { mossLoras.splice(idx, 1); paintMossLoras(); },
+          }, "×");
+          return h("div", { class: "as-row as-mb" }, [onBox, nameIn, strIn, trigIn, delBtn]);
+        })
+      );
+    }
+    paintMossLoras();
     const cmfUrlIn = h("input", { type: "text", value: cmf.url || "http://127.0.0.1:8188" });
     const cmfEngSel = h("select", {}, [
       h("option", { value: "yue2", selected: cmf.default_engine !== "acestep" }, "YuE2（預設）"),
@@ -338,34 +389,76 @@
             h("label", { class: "f" }, [h("span", {}, "長度（秒）"), aceDurIn]),
           ]),
         ]),
-        FE.section("MOSS-Image 專輯封面模型（與 Novel Studio 同源）", { color: "accent", sub: "留空時會在出封面自動從 ComfyUI 偵測 moss_image / qwen3.5_9b / flux2-vae" }, [
+        FE.section("MOSS-Image / MOSS-ALT 專輯封面模型與 LoRA（對齊 Novel Studio）", { color: "accent", sub: "先點「讀取 ComfyUI 清單」即可從下拉選單自由挑選 UNET、CLIP、VAE 與任意多個 LoRA" }, [
+          dlUnet, dlClip, dlVae, dlLora, dlSampler, dlSched,
           h("div", { class: "as-row as-mb" }, [
             h("button", {
               class: "btn btn-sm btn-primary",
               type: "button",
               onclick: async () => {
-                mossOut.textContent = "偵測 ComfyUI 內的 MOSS 模型…";
+                mossOut.textContent = "正在從 ComfyUI 讀取全部 UNET / CLIP / VAE / LoRA 清單…";
                 try {
                   const res = await FE.api("/api/comfy/moss/detect", { method: "POST", body: { url: cmfUrlIn.value.trim() } });
-                  if (res.unet_name) mossUnetIn.value = res.unet_name;
-                  if (res.clip_name) mossClipIn.value = res.clip_name;
-                  if (res.vae_name) mossVaeIn.value = res.vae_name;
-                  mossOut.textContent = `✓ 已偵測：UNET=${res.unet_name || "未找到"}｜CLIP=${res.clip_name || "未找到"}｜VAE=${res.vae_name || "未找到"}（記得按右上角儲存設定）`;
+                  const av = res.available || {};
+                  fillDatalist(dlUnet, av.unets);
+                  fillDatalist(dlClip, av.clips);
+                  fillDatalist(dlVae, av.vaes);
+                  fillDatalist(dlLora, av.loras);
+                  fillDatalist(dlSampler, av.samplers);
+                  fillDatalist(dlSched, av.schedulers);
+                  if (!mossUnetIn.value.trim() && res.unet_name) mossUnetIn.value = res.unet_name;
+                  if (!mossClipIn.value.trim() && res.clip_name) mossClipIn.value = res.clip_name;
+                  if (!mossVaeIn.value.trim() && res.vae_name) mossVaeIn.value = res.vae_name;
+                  mossOut.textContent = `✓ 已載入清單：UNET ${(av.unets || []).length} 個、CLIP ${(av.clips || []).length} 個、VAE ${(av.vaes || []).length} 個、LoRA ${(av.loras || []).length} 個（點輸入框即可下拉選擇）`;
                 } catch (err) {
                   mossOut.textContent = "✗ " + (err.detail || err.message || err);
                 }
               },
-            }, "🔍 自動偵測 MOSS 模型"),
+            }, "🔍 讀取 ComfyUI 模型與 LoRA 清單"),
+            h("button", {
+              class: "btn btn-sm",
+              type: "button",
+              onclick: () => {
+                mossUnetIn.value = "hassakuMoss2_int8_convrot.safetensors";
+                mossClipIn.value = "qwen3.5_9b_w4a8_gptq.safetensors";
+                mossVaeIn.value = "flux2-vae_small.safetensors";
+                mossStepsIn.value = "6";
+                mossCfgIn.value = "1.5";
+                mossSamplerIn.value = "euler";
+                mossSchedIn.value = "simple";
+                mossLoras.length = 0;
+                mossLoras.push({ name: "moss_image_sft_4step_v2.0.safetensors", strength: 1.0, on: true, trigger: "" });
+                paintMossLoras();
+                mossOut.textContent = "✓ 已套用 MOSS-ALT 6 步加速預設（hassakuMoss2 + 4step LoRA），記得按右上角「儲存所有設定」！";
+              },
+            }, "⚡ 套用 MOSS-ALT 預設（6 步加速）"),
+            h("span", { class: "as-grow" }),
+            h("button", {
+              class: "btn btn-sm",
+              type: "button",
+              onclick: () => {
+                mossLoras.push({ name: "", strength: 1.0, on: true, trigger: "" });
+                paintMossLoras();
+              },
+            }, "＋ 新增 LoRA"),
           ]),
           h("div", { class: "as-grid3" }, [
-            h("label", { class: "f" }, [h("span", {}, "MOSS UNET 檔名"), mossUnetIn]),
-            h("label", { class: "f" }, [h("span", {}, "Qwen3.5 9B CLIP 檔名"), mossClipIn]),
-            h("label", { class: "f" }, [h("span", {}, "Flux2 VAE 檔名"), mossVaeIn]),
+            h("label", { class: "f" }, [h("span", {}, "MOSS UNET 模型（可下拉選擇）"), mossUnetIn]),
+            h("label", { class: "f" }, [h("span", {}, "Qwen3.5 9B CLIP（可下拉選擇）"), mossClipIn]),
+            h("label", { class: "f" }, [h("span", {}, "Flux2 VAE（可下拉選擇）"), mossVaeIn]),
           ]),
           h("div", { class: "as-grid2" }, [
-            h("label", { class: "f" }, [h("span", {}, "取樣步數（Steps，建議 25）"), mossStepsIn]),
-            h("label", { class: "f" }, [h("span", {}, "CFG（建議 2.5）"), mossCfgIn]),
+            h("div", { class: "as-grid2" }, [
+              h("label", { class: "f" }, [h("span", {}, "Steps（MOSS-ALT 建議 6）"), mossStepsIn]),
+              h("label", { class: "f" }, [h("span", {}, "CFG（MOSS-ALT 建議 1.5）"), mossCfgIn]),
+            ]),
+            h("div", { class: "as-grid2" }, [
+              h("label", { class: "f" }, [h("span", {}, "Sampler"), mossSamplerIn]),
+              h("label", { class: "f" }, [h("span", {}, "Scheduler"), mossSchedIn]),
+            ]),
           ]),
+          h("div", { class: "small", style: "font-weight:600;margin-top:6px" }, "掛載 LoRA（LoraLoaderModelOnly，依序串接）："),
+          loraRowsHost,
           mossOut,
         ]),
       ]),
@@ -456,8 +549,16 @@
               unet_name: mossUnetIn.value.trim(),
               clip_name: mossClipIn.value.trim(),
               vae_name: mossVaeIn.value.trim(),
-              steps: Number(mossStepsIn.value) || 25,
-              cfg: Number(mossCfgIn.value) || 2.5,
+              steps: Number(mossStepsIn.value) || 6,
+              cfg: Number(mossCfgIn.value) || 1.5,
+              sampler: mossSamplerIn.value.trim() || "euler",
+              scheduler: mossSchedIn.value.trim() || "simple",
+              loras: mossLoras.filter((x) => x.name.trim()).map((x) => ({
+                name: x.name.trim(),
+                strength: Number(x.strength) || 1.0,
+                on: !!x.on,
+                trigger: String(x.trigger || "").trim(),
+              })),
             },
           },
           defaults: {

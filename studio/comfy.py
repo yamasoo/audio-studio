@@ -636,20 +636,60 @@ def _list_node_choices(base: str, node_class: str, field: str) -> list[str]:
 
 
 def guess_moss_models(base: str) -> dict[str, Any]:
-    """從 ComfyUI /object_info 自動偵測 MOSS-Image 所需的 UNET / Qwen3.5 9B CLIP / Flux2 VAE。"""
+    """從 ComfyUI /object_info 自動偵測並回傳全部可選的 UNET / CLIP / VAE / LoRA / Sampler / Scheduler 清單。"""
     unets = _list_node_choices(base, "UNETLoader", "unet_name")
     clips = _list_node_choices(base, "CLIPLoader", "clip_name")
     vaes = _list_node_choices(base, "VAELoader", "vae_name")
+    loras = _list_node_choices(base, "LoraLoaderModelOnly", "lora_name")
+    samplers = _list_node_choices(base, "KSampler", "sampler_name")
+    schedulers = _list_node_choices(base, "KSampler", "scheduler")
     return {
-        "unet_name": _pick_model_match(unets, ("moss_image", "moss")),
-        "clip_name": _pick_model_match(clips, ("qwen3.5_9b", "qwen3.5", "qwen_3.5")),
-        "vae_name": _pick_model_match(vaes, ("flux2-vae", "flux2", "ae.safetensors")),
+        "unet_name": _pick_model_match(unets, ("hassakumoss", "moss_image", "moss")),
+        "clip_name": _pick_model_match(clips, ("qwen3.5_9b_w4a8", "qwen3.5_9b", "qwen3.5", "qwen_3.5")),
+        "vae_name": _pick_model_match(vaes, ("flux2-vae_small", "flux2-vae", "flux2", "ae.safetensors")),
+        "lora_4step": _pick_model_match(loras, ("moss_image_sft_4step", "moss_4step", "moss")),
         "available": {
-            "unets": [u for u in unets if "moss" in u.lower()][:20] or unets[:20],
-            "clips": [c for c in clips if "qwen" in c.lower()][:20] or clips[:20],
-            "vaes": [v for v in vaes if "flux" in v.lower() or "ae" in v.lower()][:20] or vaes[:20],
+            "unets": unets,
+            "clips": clips,
+            "vaes": vaes,
+            "loras": loras,
+            "samplers": samplers or ["euler", "er_sde", "dpmpp_2m", "uni_pc"],
+            "schedulers": schedulers or ["simple", "sgm_uniform", "normal", "beta"],
         },
     }
+
+
+def _active_moss_loras(moss_cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for x in (moss_cfg.get("loras") or []):
+        if not isinstance(x, dict):
+            continue
+        name = str(x.get("name") or "").strip()
+        if not name or not x.get("on", True):
+            continue
+        try:
+            strength = float(x.get("strength", 1.0))
+        except Exception:
+            strength = 1.0
+        out.append({
+            "name": name,
+            "strength": max(-2.0, min(2.0, strength)),
+            "trigger": str(x.get("trigger") or "").strip(),
+        })
+    return out
+
+
+def _apply_lora_triggers(prompt: str, loras: list[dict[str, Any]]) -> str:
+    p = (prompt or "").strip()
+    extra: list[str] = []
+    low = p.lower()
+    for lo in loras:
+        trig = lo.get("trigger") or ""
+        if trig and trig.lower() not in low:
+            extra.append(trig)
+    if not extra:
+        return p
+    return f"{p}, {', '.join(extra)}" if p else ", ".join(extra)
 
 
 def build_moss_cover_graph(
@@ -659,16 +699,18 @@ def build_moss_cover_graph(
     aspect: str = "1:1",
     seed: int | None = None,
 ) -> tuple[dict[str, Any], int]:
-    """組裝 MOSS-Image 專輯封面 API Graph（對齊 Novel Studio examples/comfy/moss.api.json）。"""
+    """組裝 MOSS-Image / MOSS-ALT 專輯封面 API Graph（支援多組 LoraLoaderModelOnly 串接）。"""
     unet_name = str(moss_cfg.get("unet_name") or "").strip()
     clip_name = str(moss_cfg.get("clip_name") or "").strip()
     vae_name = str(moss_cfg.get("vae_name") or "").strip()
     if not (unet_name and clip_name and vae_name):
-        raise ComfyError("尚未設定完整的 MOSS-Image 模型檔名（UNET / Qwen3.5 9B CLIP / Flux2 VAE），請先在設定頁按「🔍 自動偵測 MOSS 模型」。")
+        raise ComfyError("尚未設定完整的 MOSS-Image 模型檔名（UNET / Qwen3.5 9B CLIP / Flux2 VAE），請先在設定頁按「🔍 讀取 ComfyUI 模型與 LoRA 清單」。")
 
     w, h = MOSS_ASPECTS.get(aspect, (1024, 1024))
     sd = int(seed) if seed is not None else random.randint(1, 2**48 - 1)
-    neg = str(moss_cfg.get("negative") or MOSS_NEGATIVE_DEFAULT).strip()
+    neg = str(moss_cfg.get("negative") or "").strip()
+    loras = _active_moss_loras(moss_cfg)
+    pos_text = _apply_lora_triggers(prompt, loras)
 
     graph: dict[str, Any] = {
         "1": {
@@ -683,9 +725,27 @@ def build_moss_cover_graph(
             "class_type": "VAELoader",
             "inputs": {"vae_name": vae_name},
         },
+    }
+
+    # 依序串接所有啟用的 LoRA（LoraLoaderModelOnly，對齊 Novel Studio comfy.py）
+    model_ref: list[Any] = ["1", 0]
+    for idx, lo in enumerate(loras):
+        nid = str(20 + idx)
+        graph[nid] = {
+            "class_type": "LoraLoaderModelOnly",
+            "_meta": {"title": f"LoRA：{lo['name']}"},
+            "inputs": {
+                "model": model_ref,
+                "lora_name": lo["name"],
+                "strength_model": lo["strength"],
+            },
+        }
+        model_ref = [nid, 0]
+
+    graph.update({
         "5": {
             "class_type": "CLIPTextEncode",
-            "inputs": {"clip": ["2", 0], "text": (prompt or "").strip()},
+            "inputs": {"clip": ["2", 0], "text": pos_text},
         },
         "6": {
             "class_type": "CLIPTextEncode",
@@ -698,14 +758,14 @@ def build_moss_cover_graph(
         "8": {
             "class_type": "KSampler",
             "inputs": {
-                "model": ["1", 0],
+                "model": model_ref,
                 "positive": ["5", 0],
                 "negative": ["6", 0],
                 "latent_image": ["7", 0],
                 "seed": sd,
-                "steps": int(moss_cfg.get("steps", 25)),
-                "cfg": float(moss_cfg.get("cfg", 2.5)),
-                "sampler_name": moss_cfg.get("sampler") or "er_sde",
+                "steps": int(moss_cfg.get("steps", 6)),
+                "cfg": float(moss_cfg.get("cfg", 1.5)),
+                "sampler_name": moss_cfg.get("sampler") or "euler",
                 "scheduler": moss_cfg.get("scheduler") or "simple",
                 "denoise": 1.0,
             },
@@ -718,7 +778,7 @@ def build_moss_cover_graph(
             "class_type": "SaveImage",
             "inputs": {"images": ["9", 0], "filename_prefix": "audio_studio/moss_cover"},
         },
-    }
+    })
     return graph, sd
 
 
