@@ -1,0 +1,65 @@
+[
+  {
+    "id": "ref_logh_ed",
+    "title": "光の橋を越えて（在光之橋上）",
+    "work": "銀河英雄傳說 OVA ED",
+    "artist": "小椋佳",
+    "role": "ED",
+    "bpm": 74,
+    "key": "D minor",
+    "time_signature": "4/4",
+    "energy_curve": [
+      2,
+      3,
+      4,
+      6,
+      4,
+      5,
+      7,
+      3
+    ],
+    "mood_summary": "慢板溫柔、帶古典哀愁與浩瀚星海餘韻的抒情片尾曲，完全不熱血。",
+    "style_traits": "Slow classical-influenced 80s Japanese anime ballad ED, ~74 bpm, warm acoustic grand piano, lush sweeping string orchestra, gentle harp arpeggios, dignified nostalgic bittersweet mood, expressive tender vocal, lingering peaceful ending.",
+    "avoid": [
+      "fast double-kick drums",
+      "heavy distorted guitars",
+      "heroic battle hype",
+      "shouting vocals"
+    ],
+    "source": "verified_seed",
+    "sources": [
+      "銀河英雄傳說 OVA 第一期片尾曲（小椋佳作曲・演唱）"
+    ]
+  },
+  {
+    "id": "ref_muvluv_op",
+    "title": "未来への咆哮",
+    "work": "Muv-Luv Alternative OP",
+    "artist": "JAM Project",
+    "role": "OP",
+    "bpm": 176,
+    "key": "E minor",
+    "time_signature": "4/4",
+    "energy_curve": [
+      7,
+      6,
+      8,
+      10,
+      7,
+      9,
+      10,
+      8
+    ],
+    "mood_summary": "悲壯又極度熱血的機戰動畫片頭曲：急促弦樂切入失真電吉他與高速雙踏鼓，副歌高亢爆發。",
+    "style_traits": "High-energy 176 bpm tragic heroic symphonic J-rock mecha anime opening, urgent dramatic string ostinato, fast double-kick drums, distorted lead electric guitars, soaring anthemic chorus with passionate high-register vocals.",
+    "avoid": [
+      "slow acoustic ballad",
+      "lo-fi chill",
+      "minimalist ambient"
+    ],
+    "source": "verified_seed",
+    "sources": [
+      "Muv-Luv Alternative 主題曲"
+    ]
+  }
+]

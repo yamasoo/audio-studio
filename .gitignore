@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# 本機設定、作品庫與自動備份（含個人路徑與創作資料）
+config.json
+songs/
+.studio/
+data/.backup/
+data/ref_packs/pack_user_favs.json
+data/styles.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.bak

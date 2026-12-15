@@ -1,0 +1,172 @@
+{
+  "id": "pack_electronic",
+  "name": "🌃 電子、賽博龐克與氛圍包",
+  "description": "80s Synthwave、賽博龐克暗黑電子、Lo-Fi 放鬆、Drum & Bass、深夜純氛圍",
+  "builtin": true,
+  "enabled": true,
+  "tracks": [
+    {
+      "id": "ref_synthwave",
+      "title": "80s 復古霓虹公路 Synthwave",
+      "work": "Drive / Kavinsky 復古合成器",
+      "artist": "Synthwave",
+      "era": "10s",
+      "role": "單曲",
+      "bpm": 108,
+      "key": "A minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        4,
+        5,
+        7,
+        9,
+        6,
+        7,
+        9,
+        5
+      ],
+      "mood_summary": "厚實類比八分音符合成器貝斯、懷舊大混響電子鼓與夢幻霓虹主奏，深夜高速公路畫面感滿點。",
+      "style_traits": "Nostalgic 80s retro Synthwave, 108 bpm, pulsing analog sawtooth bassline, gated-reverb LinnDrum percussion, lush dreamy synth pads, shimmering nostalgic lead melody, cool brooding midnight mood.",
+      "avoid": [
+        "acoustic folk",
+        "orchestral march"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Drive / Kavinsky 復古合成器）"
+      ]
+    },
+    {
+      "id": "ref_cyberpunk",
+      "title": "賽博龐克反烏托邦暗黑工業電子",
+      "work": "Cyberpunk 2077 戰鬥／夜城風",
+      "artist": "賽博龐克",
+      "era": "20s",
+      "role": "BGM",
+      "bpm": 128,
+      "key": "F minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        5,
+        7,
+        8,
+        10,
+        7,
+        9,
+        10,
+        8
+      ],
+      "mood_summary": "撕裂感重低音酸合成器、冷冽工業金屬敲擊與壓迫節奏，危險、科技感與霓虹雨夜拉滿。",
+      "style_traits": "Dark industrial Cyberpunk electronic track, 128 bpm, aggressive distorted acid synth bass, heavy mechanical percussion, glitchy futuristic textures, relentless neon dystopian tension.",
+      "avoid": [
+        "acoustic guitar",
+        "happy major pop",
+        "classical waltz"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Cyberpunk 2077 戰鬥／夜城風）"
+      ]
+    },
+    {
+      "id": "ref_lofi",
+      "title": "雨夜書桌 Lo-Fi Hip-Hop 放鬆節拍",
+      "work": "Lo-Fi Girl 經典讀書音樂",
+      "artist": "Lo-Fi",
+      "era": "20s",
+      "role": "BGM",
+      "bpm": 76,
+      "key": "F major",
+      "time_signature": "4/4",
+      "energy_curve": [
+        3,
+        4,
+        4,
+        5,
+        4,
+        4,
+        5,
+        3
+      ],
+      "mood_summary": "微帶黑膠炒豆聲的爵士七和弦電鋼琴、鬆弛搖擺低傳真鼓點，溫柔治癒、零壓迫感。",
+      "style_traits": "Cozy nostalgic Lo-Fi Hip-Hop beat, 76 bpm, warm dusty Rhodes jazz chords, subtle vinyl crackle, soft swung boom-bap drums, mellow round bass, calm late-night study atmosphere, pure instrumental.",
+      "avoid": [
+        "loud brass fanfare",
+        "fast rock drums",
+        "shouting"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Lo-Fi Girl 經典讀書音樂）"
+      ]
+    },
+    {
+      "id": "ref_dnb",
+      "title": "液態迷幻高速 Drum & Bass",
+      "work": "Liquid DnB / 科幻疾走風",
+      "artist": "電子舞曲",
+      "era": "10s",
+      "role": "BGM",
+      "bpm": 174,
+      "key": "C minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        5,
+        6,
+        8,
+        9,
+        7,
+        8,
+        10,
+        6
+      ],
+      "mood_summary": "174 BPM 碎拍鼓組疾速奔馳，上層卻飄著空靈夢幻的合成器鋪底與深沉 Sub-bass，又快又仙。",
+      "style_traits": "Atmospheric Liquid Drum and Bass, 174 bpm, crisp rolling breakbeat drums, deep warm sub-bass, shimmering ethereal synth pads, sleek futuristic momentum.",
+      "avoid": [
+        "slow acoustic ballad",
+        "military brass march"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Liquid DnB / 科幻疾走風）"
+      ]
+    },
+    {
+      "id": "ref_ambient",
+      "title": "深空漂浮純氛圍環境音樂",
+      "work": "Brian Eno / 科幻太空冥想",
+      "artist": "氛圍音樂",
+      "era": "90s",
+      "role": "BGM",
+      "bpm": 65,
+      "key": "C major",
+      "time_signature": "4/4",
+      "energy_curve": [
+        2,
+        3,
+        3,
+        4,
+        3,
+        4,
+        4,
+        2
+      ],
+      "mood_summary": "幾乎沒有鼓點，由緩慢呼吸的合成器長音與細碎星空音色構成，極度寧靜遼闊。",
+      "style_traits": "Weightless deep-space Ambient soundscape, 65 bpm, slowly evolving lush synth pads, delicate crystalline textures, subtle warm sub-drone, no percussion, meditative cosmic stillness, pure instrumental.",
+      "avoid": [
+        "drums",
+        "fast rhythm",
+        "aggressive vocals"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Brian Eno / 科幻太空冥想）"
+      ]
+    }
+  ]
+}

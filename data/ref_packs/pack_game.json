@@ -1,0 +1,207 @@
+{
+  "id": "pack_game",
+  "name": "🎮 電玩與 JRPG 配樂包",
+  "description": "JRPG 探索與戰鬥、魂系 Boss 合唱、尼爾悲美鋼琴、P5 酸爵士、8-bit Chiptune",
+  "builtin": true,
+  "enabled": true,
+  "tracks": [
+    {
+      "id": "ref_jrpg_field",
+      "title": "王道 JRPG 草原與王都探索",
+      "work": "FF / 八方旅人 / 軌跡系 BGM",
+      "artist": "植松伸夫／西木康智風",
+      "era": "90s",
+      "role": "BGM",
+      "bpm": 104,
+      "key": "G major",
+      "time_signature": "4/4",
+      "energy_curve": [
+        3,
+        4,
+        6,
+        7,
+        5,
+        6,
+        8,
+        4
+      ],
+      "mood_summary": "開闊明朗又帶冒險浪漫感的王道管弦：木管長笛領奏、溫暖弦樂與輕快小軍鼓推進。",
+      "style_traits": "Classic JRPG adventure overworld orchestral BGM, 104 bpm, bright flute and oboe melody, warm sweeping strings, acoustic guitar arpeggios, light snare march pulse, hopeful grand sense of journey, pure instrumental.",
+      "avoid": [
+        "heavy metal",
+        "trap beat",
+        "aggressive vocals"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（FF / 八方旅人 / 軌跡系 BGM）"
+      ]
+    },
+    {
+      "id": "ref_jrpg_battle",
+      "title": "JRPG 疾走頭目戰（交響電吉他）",
+      "work": "軌跡／FF／異度神劍戰鬥 BGM",
+      "artist": "Falcom / 光田康典風",
+      "era": "00s",
+      "role": "BGM",
+      "bpm": 166,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        7,
+        8,
+        9,
+        10,
+        8,
+        9,
+        10,
+        9
+      ],
+      "mood_summary": "熱血華麗的小提琴主奏尬失真電吉他，配高速雙踏與管弦銅管的王道 JRPG 戰鬥曲。",
+      "style_traits": "High-octane JRPG boss battle theme, 166 bpm, virtuosic solo violin dueling with distorted electric guitar, frantic symphonic strings, driving double-bass drums, dramatic heroic urgency, pure instrumental.",
+      "avoid": [
+        "slow ambient",
+        "lo-fi",
+        "whisper vocals"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（軌跡／FF／異度神劍戰鬥 BGM）"
+      ]
+    },
+    {
+      "id": "ref_souls_boss",
+      "title": "魂系史詩最終 Boss 戰交響合唱",
+      "work": "黑暗靈魂 / 艾爾登法環 BGM",
+      "artist": "北村友香風",
+      "era": "10s",
+      "role": "BGM",
+      "bpm": 138,
+      "key": "D minor",
+      "time_signature": "3/4",
+      "energy_curve": [
+        5,
+        6,
+        8,
+        10,
+        7,
+        9,
+        10,
+        8
+      ],
+      "mood_summary": "壓迫莊嚴的哥德教堂感：管風琴、低音銅管、定音鼓與神聖又絕望的無字拉丁語合唱。",
+      "style_traits": "Dark fantasy gothic orchestral boss battle theme, 138 bpm in 3/4 waltz meter, massive pipe organ, ominous low brass, thundering timpani, dramatic Latin-style operatic mixed choir, tragic apocalyptic grandeur.",
+      "avoid": [
+        "R&B drum machine",
+        "pop synths",
+        "happy major pop"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（黑暗靈魂 / 艾爾登法環 BGM）"
+      ]
+    },
+    {
+      "id": "ref_nier_piano",
+      "title": "尼爾式末世悲美鋼琴與造語女聲",
+      "work": "NieR:Automata BGM",
+      "artist": "岡部啟一風",
+      "era": "10s",
+      "role": "BGM",
+      "bpm": 84,
+      "key": "A minor",
+      "time_signature": "3/4",
+      "energy_curve": [
+        2,
+        3,
+        5,
+        8,
+        4,
+        6,
+        9,
+        3
+      ],
+      "mood_summary": "空靈破碎的鋼琴分解和弦搭配孤寂大提琴與宛如祈禱般的清澈女聲吟唱，淒美動人。",
+      "style_traits": "Haunting post-apocalyptic game soundtrack, 84 bpm, delicate melancholic grand piano arpeggios, mournful solo cello, ethereal haunting female wordless/chanted vocal, swelling tragic choir climax.",
+      "avoid": [
+        "upbeat EDM",
+        "funk bass",
+        "rap"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（NieR:Automata BGM）"
+      ]
+    },
+    {
+      "id": "ref_p5_acidjazz",
+      "title": "澀谷深夜 Acid Jazz 時尚律動",
+      "work": "Persona 5 BGM",
+      "artist": "目黑將司風",
+      "era": "10s",
+      "role": "BGM",
+      "bpm": 114,
+      "key": "F minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        4,
+        5,
+        7,
+        9,
+        6,
+        7,
+        9,
+        6
+      ],
+      "mood_summary": "超時髦的放克貝斯＋Rhodes 電鋼琴＋酷炫女聲與弦樂點綴，像怪盜漫步深夜都會。",
+      "style_traits": "Stylish Japanese Acid Jazz game soundtrack, 114 bpm, groovy funky electric bassline, warm Rhodes electric piano, crisp tight jazz-funk drums, suave strings, cool soulful female vocal.",
+      "avoid": [
+        "heavy metal",
+        "orchestral march",
+        "folk acoustic"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Persona 5 BGM）"
+      ]
+    },
+    {
+      "id": "ref_chiptune",
+      "title": "8-bit 復古紅白機熱血晶片曲",
+      "work": "Undertale / 洛克人 BGM",
+      "artist": "Toby Fox 風",
+      "era": "10s",
+      "role": "BGM",
+      "bpm": 156,
+      "key": "C minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        6,
+        7,
+        8,
+        10,
+        7,
+        8,
+        10,
+        8
+      ],
+      "mood_summary": "方波主旋律＋三角波高速貝斯＋復古雜訊鼓，懷舊又極具洗腦記憶點的像素電玩神曲。",
+      "style_traits": "Energetic 8-bit chiptune retro video game theme, 156 bpm, catchy square-wave lead melody, fast arpeggiated pulse chords, bouncy triangle-wave bass, crisp retro noise-channel drums, pure instrumental.",
+      "avoid": [
+        "realistic slow strings",
+        "opera vocals",
+        "ambient drone"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Undertale / 洛克人 BGM）"
+      ]
+    }
+  ]
+}

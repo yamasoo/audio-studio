@@ -1,0 +1,235 @@
+{
+  "id": "pack_world",
+  "name": "🌍 世界民族與拉丁舞曲包",
+  "description": "凱爾特風笛、北歐維京、探戈、佛朗明哥、Bossa Nova、希臘／土耳其／波斯／蒙古民謠",
+  "builtin": true,
+  "enabled": true,
+  "tracks": [
+    {
+      "id": "ref_celtic",
+      "title": "凱爾特／蘇格蘭高地酒館舞曲",
+      "work": "愛爾蘭／蘇格蘭民謠",
+      "artist": "凱爾特",
+      "era": "古典",
+      "role": "單曲",
+      "bpm": 124,
+      "key": "D major",
+      "time_signature": "6/8",
+      "energy_curve": [
+        5,
+        6,
+        7,
+        9,
+        6,
+        7,
+        9,
+        7
+      ],
+      "mood_summary": "歡快奔放的愛爾蘭哨笛、拉弦小提琴與風笛，搭配 6/8 跳躍節奏，像在奇幻酒館舉杯高歌。",
+      "style_traits": "Spirited Celtic Scottish folk jig, 124 bpm in bouncy 6/8 meter, lively tin whistle, energetic fiddle, warm bagpipes and bodhran frame drum, acoustic guitar strumming, joyful tavern adventure feel.",
+      "avoid": [
+        "trap 808",
+        "cyberpunk synth"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（愛爾蘭／蘇格蘭民謠）"
+      ]
+    },
+    {
+      "id": "ref_nordic",
+      "title": "北歐維京史詩戰歌民謠",
+      "work": "Wardruna / 維京民謠風",
+      "artist": "北歐民謠",
+      "era": "10s",
+      "role": "單曲",
+      "bpm": 94,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        3,
+        5,
+        7,
+        9,
+        6,
+        8,
+        9,
+        5
+      ],
+      "mood_summary": "低沉原木戰鼓、古提琴（Tagelharpa）與蒼茫喉音吟唱，滿載冰雪峽灣與古老神話氣場。",
+      "style_traits": "Atmospheric Nordic Viking folk chant, 94 bpm, deep ritual frame drums, raw bowed tagelharpa lyre, haunting horn calls, resonant low male choral chanting, windswept ancient mythic atmosphere.",
+      "avoid": [
+        "happy pop",
+        "bossa nova",
+        "funk guitar"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Wardruna / 維京民謠風）"
+      ]
+    },
+    {
+      "id": "ref_tango",
+      "title": "阿根廷布宜諾斯艾利斯探戈",
+      "work": "Piazzolla 新探戈風",
+      "artist": "探戈",
+      "era": "70-80s",
+      "role": "BGM",
+      "bpm": 120,
+      "key": "A minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        5,
+        6,
+        8,
+        9,
+        6,
+        8,
+        10,
+        7
+      ],
+      "mood_summary": "熱情又危險的手風琴（班多鈕琴）切分音、銳利小提琴滑音與鋼琴重擊，戲劇張力拉滿。",
+      "style_traits": "Passionate Argentine Nuevo Tango, 120 bpm, expressive bandoneon accordion, sharp dramatic staccato violin, percussive piano chords, plucked upright bass, seductive tense midnight drama.",
+      "avoid": [
+        "EDM drop",
+        "lo-fi chill"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Piazzolla 新探戈風）"
+      ]
+    },
+    {
+      "id": "ref_flamenco",
+      "title": "西班牙佛朗明哥烈焰吉他",
+      "work": "安達盧西亞佛朗明哥",
+      "artist": "佛朗明哥",
+      "era": "70-80s",
+      "role": "單曲",
+      "bpm": 132,
+      "key": "E minor",
+      "time_signature": "3/4",
+      "energy_curve": [
+        5,
+        6,
+        8,
+        10,
+        7,
+        8,
+        10,
+        8
+      ],
+      "mood_summary": "疾風驟雨般的尼龍吉他掃弦、清脆擊掌（Palmas）與木箱鼓，狂熱奔放又帶吉普賽悲情。",
+      "style_traits": "Fiery Spanish Flamenco, 132 bpm, virtuosic nylon-string acoustic guitar rasgueado strumming, crisp rhythmic handclaps (palmas), punchy cajon percussion, passionate Phrygian-mode drama.",
+      "avoid": [
+        "synthwave",
+        "lo-fi hip-hop"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（安達盧西亞佛朗明哥）"
+      ]
+    },
+    {
+      "id": "ref_bossanova",
+      "title": "巴西午後咖啡館 Bossa Nova",
+      "work": "Jobim / 波薩諾瓦經典",
+      "artist": "拉丁爵士",
+      "era": "70-80s",
+      "role": "單曲",
+      "bpm": 126,
+      "key": "F major",
+      "time_signature": "4/4",
+      "energy_curve": [
+        4,
+        5,
+        5,
+        6,
+        5,
+        5,
+        6,
+        4
+      ],
+      "mood_summary": "慵懶微風般的尼龍吉他切分伴奏、輕刷爵士鼓與溫柔耳語唱腔，極度放鬆愜意。",
+      "style_traits": "Breezy classic Brazilian Bossa Nova, 126 bpm, syncopated nylon-string guitar, soft brushed snare drums, warm upright bass, gentle flute fills, relaxed intimate whisper-soft vocal.",
+      "avoid": [
+        "heavy distortion",
+        "epic war drums",
+        "shouting"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Jobim / 波薩諾瓦經典）"
+      ]
+    },
+    {
+      "id": "ref_mediterranean",
+      "title": "希臘／土耳其地中海異國市集民謠",
+      "work": "愛琴海／安納托利亞民謠",
+      "artist": "地中海民謠",
+      "era": "90s",
+      "role": "單曲",
+      "bpm": 114,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        4,
+        6,
+        7,
+        9,
+        6,
+        7,
+        9,
+        6
+      ],
+      "mood_summary": "布祖基琴／薩茲琴的靈動撥弦、神祕內伊笛與手鼓律動，充滿古老海港與異域故事感。",
+      "style_traits": "Warm earthy Greek-Turkish Mediterranean folk, 114 bpm, expressive bouzouki and saz baglama melodies, soulful ney flute, lively darbuka hand drum, passionate communal folk vocal.",
+      "avoid": [
+        "cyberpunk synth",
+        "heavy metal"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（愛琴海／安納托利亞民謠）"
+      ]
+    },
+    {
+      "id": "ref_mongolian",
+      "title": "蒙古草原馬頭琴與呼麥史詩",
+      "work": "The HU / 草原史詩風",
+      "artist": "蒙古民謠",
+      "era": "10s",
+      "role": "單曲",
+      "bpm": 108,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        4,
+        6,
+        8,
+        10,
+        7,
+        8,
+        10,
+        7
+      ],
+      "mood_summary": "奔騰如萬馬的馬頭琴拉弦、震撼低沉呼麥喉音與戰鼓，粗獷壯闊、野性十足。",
+      "style_traits": "Epic Mongolian steppe folk-rock, 108 bpm, galloping morin khuur horsehead fiddle, resonant deep khoomei throat singing, thunderous war drums, vast untamed grassland grandeur.",
+      "avoid": [
+        "bubblegum pop",
+        "lo-fi chill"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（The HU / 草原史詩風）"
+      ]
+    }
+  ]
+}

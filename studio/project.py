@@ -1,0 +1,559 @@
+# -*- coding: utf-8 -*-
+"""歌曲專案資料夾管理：純本機檔案、原子寫入、自動備份與候選/定稿隔離。"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import uuid
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from . import config
+
+MAX_BACKUPS_PER_FILE = 30
+_SAFE_SLUG_RE = re.compile(r"[^a-zA-Z0-9\u4e00-\u9fff\u3040-\u30ff_-]+")
+_SAFE_CAND_ID_RE = re.compile(r"^cand_[0-9]{8}_[0-9]{6}_[a-f0-9]{4,12}$")
+
+
+def validate_cand_id(cand_id: str) -> str:
+    """E11 修正：嚴格正規式驗證候選 ID，阻擋任何路徑字元。"""
+    cid = (cand_id or "").strip()
+    if not _SAFE_CAND_ID_RE.match(cid):
+        raise ValueError("不合法的候選版本 ID")
+    return cid
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def library_dir(cfg: dict[str, Any] | None = None) -> Path:
+    cfg = cfg or config.load()
+    p = Path(cfg.get("library") or (config.ROOT / "songs")).resolve()
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def safe_song_dir(song_id: str, cfg: dict[str, Any] | None = None) -> Path:
+    if not song_id or "/" in song_id or "\\" in song_id or ".." in song_id:
+        raise ValueError("不合法的歌曲 ID")
+    base = library_dir(cfg)
+    target = (base / song_id).resolve()
+    if target.parent != base:
+        raise ValueError("路徑超出作品庫範圍")
+    return target
+
+
+def _require_song_dir(song_id: str, cfg: dict[str, Any] | None = None) -> Path:
+    """A-01 修正：寫入歌曲資料前強制確認 song.json 存在，杜絕幽靈資料夾。"""
+    sdir = safe_song_dir(song_id, cfg)
+    if not (sdir / "song.json").is_file():
+        raise FileNotFoundError(f"找不到歌曲：{song_id}")
+    return sdir
+
+
+def make_slug(title: str) -> str:
+    cleaned = _SAFE_SLUG_RE.sub("-", (title or "").strip()).strip("-_")[:36]
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    suffix = uuid.uuid4().hex[:4]
+    return f"{stamp}-{cleaned or 'song'}-{suffix}"
+
+
+def backup_file(song_dir: Path, rel_path: str) -> None:
+    src = song_dir / rel_path
+    if not src.is_file():
+        return
+    bdir = song_dir / ".studio" / "backup"
+    bdir.mkdir(parents=True, exist_ok=True)
+    safe_name = rel_path.replace("/", "__").replace("\\", "__")
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    dst = bdir / f"{safe_name}.{ts}.bak"
+    shutil.copy2(src, dst)
+    # 每組檔案保留最新 30 份
+    siblings = sorted(bdir.glob(f"{safe_name}.*.bak"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in siblings[MAX_BACKUPS_PER_FILE:]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+
+
+def _write_text(song_dir: Path, rel_path: str, text: str) -> None:
+    backup_file(song_dir, rel_path)
+    config.write_atomic(song_dir / rel_path, text)
+
+
+def _write_json(song_dir: Path, rel_path: str, data: Any) -> None:
+    _write_text(song_dir, rel_path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+
+def _read_json(path: Path, default: Any = None) -> Any:
+    if not path.is_file():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def create_song(
+    title: str,
+    brief: str = "",
+    lang: str = "zh-TW",
+    duration_preset: str = "full",
+    engine: str = "yue2",
+    style_ids: list[str] | None = None,
+    mood_id: str = "",
+    reference_id: str = "",
+    cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    slug = make_slug(title)
+    sdir = safe_song_dir(slug, cfg)
+    for sub in ("candidates", "final", ".studio/backup"):
+        (sdir / sub).mkdir(parents=True, exist_ok=True)
+
+    meta = {
+        "id": slug,
+        "format_version": 1,
+        "title": (title or "未命名歌曲").strip(),
+        "lang": lang or "zh-TW",
+        "duration_preset": duration_preset or "full",
+        "engine": engine or "yue2",
+        "style_ids": list(style_ids or []),
+        "mood_id": mood_id or "",
+        "reference_id": reference_id or "",
+        "stage": "brief",
+        "draft_round": 0,
+        "locked_draft_id": "",
+        "adopted_candidate": "",
+        "created_at": now_iso(),
+        "updated_at": now_iso(),
+    }
+    _write_json(sdir, "song.json", meta)
+    _write_text(sdir, "brief.md", (brief or "").strip() + "\n")
+    return load_song(slug, cfg)
+
+
+def list_songs(cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    base = library_dir(cfg)
+    items: list[dict[str, Any]] = []
+    for d in sorted(base.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not d.is_dir() or d.name.startswith("."):
+            continue
+        meta = _read_json(d / "song.json")
+        if not isinstance(meta, dict):
+            continue
+        cands = list_candidates(d)
+        spec = _read_json(d / "spec.json") or {}
+        items.append({
+            **meta,
+            "id": d.name,
+            "candidate_count": len(cands),
+            "has_spec": bool(spec.get("active")),
+            "has_lyrics": (d / "lyrics.md").is_file() and bool((d / "lyrics.md").read_text(encoding="utf-8").strip()),
+            "has_abc": (d / "score.abc").is_file() and bool((d / "score.abc").read_text(encoding="utf-8").strip()),
+            "has_final": bool(meta.get("adopted_candidate")),
+            "summary": (spec.get("active") or {}).get("pitch_summary", ""),
+        })
+    items.sort(key=lambda x: x.get("updated_at") or "", reverse=True)
+    return items
+
+
+def list_candidates(song_dir: Path) -> list[dict[str, Any]]:
+    cdir = song_dir / "candidates"
+    if not cdir.is_dir():
+        return []
+    out: list[tuple[str, float, dict[str, Any]]] = []
+    for meta_file in cdir.glob("*.json"):
+        info = _read_json(meta_file)
+        if not isinstance(info, dict):
+            continue
+        audio_name = info.get("audio_file") or ""
+        audio_path = cdir / audio_name if audio_name else None
+        if audio_path and audio_path.is_file():
+            # 以建立時間＋音檔 mtime 排序，避免修改評分/筆記時把舊版頂成「最新一版」
+            out.append((str(info.get("created_at") or ""), audio_path.stat().st_mtime, info))
+    out.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [x[2] for x in out]
+
+
+def load_song(song_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    sdir = safe_song_dir(song_id, cfg)
+    meta = _read_json(sdir / "song.json")
+    if not isinstance(meta, dict):
+        raise FileNotFoundError(f"找不到歌曲：{song_id}")
+    brief = (sdir / "brief.md").read_text(encoding="utf-8") if (sdir / "brief.md").is_file() else ""
+    spec = _read_json(sdir / "spec.json", {"proposals": [], "active": None})
+    lyrics = (sdir / "lyrics.md").read_text(encoding="utf-8") if (sdir / "lyrics.md").is_file() else ""
+    abc = (sdir / "score.abc").read_text(encoding="utf-8") if (sdir / "score.abc").is_file() else ""
+    audit = _read_json(sdir / "audit.json", None)
+    history = _read_json(sdir / "feedback_history.json", [])
+    return {
+        "meta": {**meta, "id": song_id},
+        "brief": brief.strip(),
+        "spec": spec,
+        "lyrics": lyrics.strip(),
+        "abc": abc.strip(),
+        "audit": audit,
+        "candidates": list_candidates(sdir),
+        "feedback_history": history,
+    }
+
+
+def _touch_meta(song_dir: Path, **updates: Any) -> dict[str, Any]:
+    meta = _read_json(song_dir / "song.json") or {}
+    meta.update(updates)
+    meta["updated_at"] = now_iso()
+    _write_json(song_dir, "song.json", meta)
+    return meta
+
+
+def save_brief(
+    song_id: str,
+    title: str,
+    brief: str,
+    lang: str,
+    duration_preset: str,
+    engine: str,
+    style_ids: list[str] | None = None,
+    mood_id: str | None = None,
+    reference_id: str | None = None,
+    cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    sdir = _require_song_dir(song_id, cfg)
+    _write_text(sdir, "brief.md", (brief or "").strip() + "\n")
+    updates: dict[str, Any] = {
+        "title": (title or "未命名歌曲").strip(),
+        "lang": lang,
+        "duration_preset": duration_preset,
+        "engine": engine,
+    }
+    if style_ids is not None:
+        updates["style_ids"] = list(style_ids)
+    if mood_id is not None:
+        updates["mood_id"] = mood_id
+    if reference_id is not None:
+        updates["reference_id"] = reference_id
+    _touch_meta(sdir, **updates)
+    return load_song(song_id, cfg)
+
+
+def save_spec(song_id: str, spec_data: dict[str, Any], cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    sdir = _require_song_dir(song_id, cfg)
+    _write_json(sdir, "spec.json", spec_data)
+    _touch_meta(sdir, stage="plan")
+    return load_song(song_id, cfg)
+
+
+def save_lyrics(song_id: str, lyrics: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    sdir = _require_song_dir(song_id, cfg)
+    _write_text(sdir, "lyrics.md", (lyrics or "").strip() + "\n")
+    _touch_meta(sdir, stage="lyrics")
+    return load_song(song_id, cfg)
+
+
+def save_abc(song_id: str, abc: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    sdir = _require_song_dir(song_id, cfg)
+    _write_text(sdir, "score.abc", (abc or "").strip() + "\n")
+    _touch_meta(sdir)
+    return load_song(song_id, cfg)
+
+
+def save_audit(song_id: str, audit_data: dict[str, Any], cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    sdir = _require_song_dir(song_id, cfg)
+    _write_json(sdir, "audit.json", audit_data)
+    _touch_meta(sdir)
+    return load_song(song_id, cfg)
+
+
+def append_feedback(song_id: str, entry: dict[str, Any], cfg: dict[str, Any] | None = None) -> None:
+    sdir = _require_song_dir(song_id, cfg)
+    hist = _read_json(sdir / "feedback_history.json", [])
+    hist.append({**entry, "at": now_iso()})
+    _write_json(sdir, "feedback_history.json", hist[-50:])
+
+
+def lock_draft_candidate(song_id: str, cand_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """將某版試聽稿鎖定為「推進至步驟 ⑤ 正式錄製」的參考稿（傳空字串則解除鎖定）。"""
+    sdir = _require_song_dir(song_id, cfg)
+    cid = validate_cand_id(cand_id) if (cand_id or "").strip() else ""
+    if cid:
+        if not (sdir / "candidates" / f"{cid}.json").is_file():
+            raise FileNotFoundError("找不到指定的試聽稿")
+    _touch_meta(sdir, locked_draft_id=cid, stage="render" if cid else "draft")
+    return load_song(song_id, cfg)
+
+
+def bump_draft_round(song_id: str, cfg: dict[str, Any] | None = None) -> int:
+    """試聽輪次 +1，並回傳新輪次編號（Round 1, 2, 3...）。"""
+    sdir = _require_song_dir(song_id, cfg)
+    meta = _read_json(sdir / "song.json") or {}
+    nxt = int(meta.get("draft_round") or 0) + 1
+    _touch_meta(sdir, draft_round=nxt, stage="draft")
+    return nxt
+
+
+def add_candidate(
+    song_id: str,
+    audio_bytes: bytes,
+    ext: str,
+    meta_info: dict[str, Any],
+    cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    sdir = _require_song_dir(song_id, cfg)
+    cdir = sdir / "candidates"
+    cdir.mkdir(parents=True, exist_ok=True)
+    cid = f"cand_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:5]}"
+    clean_ext = (ext or ".flac").lstrip(".")
+    audio_file = f"{cid}.{clean_ext}"
+    (cdir / audio_file).write_bytes(audio_bytes)
+    record = {
+        "id": cid,
+        "audio_file": audio_file,
+        "created_at": now_iso(),
+        "rating": 0,
+        "note": "",
+        **meta_info,
+    }
+    config.write_atomic(cdir / f"{cid}.json", json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+    _touch_meta(sdir, stage="draft" if meta_info.get("is_draft") else "render")
+    return record
+
+
+def rate_candidate(song_id: str, cand_id: str, rating: int, note: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    cid = validate_cand_id(cand_id)
+    sdir = safe_song_dir(song_id, cfg)
+    meta_path = sdir / "candidates" / f"{cid}.json"
+    info = _read_json(meta_path)
+    if not isinstance(info, dict):
+        raise FileNotFoundError("找不到候選版本")
+    info["rating"] = max(0, min(5, int(rating)))
+    info["note"] = (note or "").strip()
+    config.write_atomic(meta_path, json.dumps(info, ensure_ascii=False, indent=2) + "\n")
+    return info
+
+
+TRASH_RETENTION_DAYS = 7
+
+
+def _cleanup_old_trash(song_dir: Path) -> None:
+    tdir = song_dir / ".studio" / "trash"
+    if not tdir.is_dir():
+        return
+    cutoff = time.time() - TRASH_RETENTION_DAYS * 86400
+    for p in list(tdir.iterdir()):
+        try:
+            if p.stat().st_mtime < cutoff:
+                p.unlink()
+        except OSError:
+            pass
+
+
+def delete_candidate(song_id: str, cand_id: str, cfg: dict[str, Any] | None = None) -> bool:
+    """N2 & A-02 修正：刪除候選時先移入 .studio/trash/（保留 7 天），定稿與已鎖定試聽稿皆不可刪。"""
+    cid = validate_cand_id(cand_id)
+    sdir = _require_song_dir(song_id, cfg)
+    meta = _read_json(sdir / "song.json") or {}
+    if meta.get("adopted_candidate") == cid:
+        raise ValueError("這個版本目前是已採用的定稿，無法刪除。請先採用其他版本再刪除。")
+    if meta.get("locked_draft_id") == cid:
+        raise ValueError("這個版本目前是步驟 ⑤ 已鎖定的參考試聽稿，請先解除鎖定再刪除。")
+    cdir = sdir / "candidates"
+    tdir = sdir / ".studio" / "trash"
+    tdir.mkdir(parents=True, exist_ok=True)
+    _cleanup_old_trash(sdir)
+    removed = False
+    for p in list(cdir.glob(f"{cid}.*")):
+        try:
+            shutil.move(str(p), str(tdir / p.name))
+            removed = True
+        except OSError:
+            pass
+    return removed
+
+
+def prune_candidates(song_id: str, cfg: dict[str, Any] | None = None) -> int:
+    """N2 & A-02 修正：清理舊版時永遠保留「最新一版」、已鎖定試聽稿、所有已評分版本與已定稿版本。"""
+    sdir = _require_song_dir(song_id, cfg)
+    meta = _read_json(sdir / "song.json") or {}
+    adopted = meta.get("adopted_candidate") or ""
+    locked = meta.get("locked_draft_id") or ""
+    cands = list_candidates(sdir)
+    newest_id = cands[0].get("id") if cands else ""
+    removed = 0
+    for c in cands:
+        cid = c.get("id") or ""
+        if not cid or cid in (adopted, locked, newest_id) or int(c.get("rating") or 0) > 0:
+            continue
+        if delete_candidate(song_id, cid, cfg=cfg):
+            removed += 1
+    return removed
+
+
+def export_song_zip(
+    song_id: str,
+    audio_format: str = "mp3",
+    cand_id: str = "",
+    cfg: dict[str, Any] | None = None,
+) -> tuple[bytes, str, dict[str, str]]:
+    """N1 & N3 修正：匯出時優先使用該音檔對應的快照（lyrics_snapshot / style_prompt / bpm / key），
+    並回傳清楚的匯出說明 metadata（來源是否為定稿、是否因缺 ffmpeg 退回原格式）。
+    """
+    sdir = safe_song_dir(song_id, cfg)
+    song = load_song(song_id, cfg)
+    meta = song["meta"]
+    safe_title = _SAFE_SLUG_RE.sub("_", meta.get("title") or song_id).strip("_")[:40] or "song"
+
+    src_audio: Path | None = None
+    snap: dict[str, Any] = {}
+    source_kind = ""
+
+    if cand_id:
+        cid = validate_cand_id(cand_id)
+        for ext in ("flac", "wav", "mp3", "ogg", "opus"):
+            p = sdir / "candidates" / f"{cid}.{ext}"
+            if p.is_file():
+                src_audio = p
+                snap = _read_json(sdir / "candidates" / f"{cid}.json") or {}
+                source_kind = f"candidate:{cid}"
+                break
+    if src_audio is None:
+        for ext in ("flac", "wav", "mp3", "ogg", "opus"):
+            p = sdir / "final" / f"master.{ext}"
+            if p.is_file():
+                src_audio = p
+                snap = _read_json(sdir / "final" / "master.json") or {}
+                source_kind = "final"
+                break
+    if src_audio is None:
+        # A-03 修正：無定稿時優先挑選「最新正式母帶 (not is_draft)」，都沒有才退回最新試聽稿
+        cands = song.get("candidates") or []
+        masters = [c for c in cands if not c.get("is_draft")]
+        pick = masters[0] if masters else (cands[0] if cands else None)
+        if pick:
+            p = sdir / "candidates" / pick["audio_file"]
+            if p.is_file():
+                src_audio = p
+                snap = pick
+                prefix = "latest_master" if not pick.get("is_draft") else "latest_draft"
+                source_kind = f"{prefix}:{pick.get('id', '')}"
+    if src_audio is None:
+        raise FileNotFoundError("這首歌還沒有任何渲染好的音檔可匯出。")
+
+    fmt = (audio_format or "mp3").lower()
+    audio_bytes = src_audio.read_bytes()
+    out_ext = src_audio.suffix.lstrip(".") or "flac"
+    format_fallback = False
+
+    if fmt == "mp3" and out_ext != "mp3":
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if ffmpeg_bin:
+            with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
+                tmp_mp3 = tf.name
+            try:
+                creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+                proc = subprocess.run(
+                    [ffmpeg_bin, "-y", "-v", "error", "-i", str(src_audio), "-b:a", "320k", tmp_mp3],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    timeout=60,
+                    creationflags=creationflags,
+                )
+                if proc.returncode == 0 and Path(tmp_mp3).is_file():
+                    audio_bytes = Path(tmp_mp3).read_bytes()
+                    out_ext = "mp3"
+                else:
+                    format_fallback = True
+            finally:
+                try:
+                    os.unlink(tmp_mp3)
+                except OSError:
+                    pass
+        else:
+            format_fallback = True
+
+    # N1 關鍵修正：使用該候選／定稿渲染當時的快照，而不是被後續修改蓋掉的現行版本
+    active = (song.get("spec") or {}).get("active") or {}
+    th = active.get("theory") or {}
+    snap_lyrics = (snap.get("lyrics_snapshot") if isinstance(snap.get("lyrics_snapshot"), str) and snap.get("lyrics_snapshot").strip() else song.get("lyrics", "")) or ""
+    snap_style = snap.get("style_prompt") or active.get("style_prompt", "")
+    snap_bpm = snap.get("bpm") or th.get("bpm", "")
+    snap_key = snap.get("key") or th.get("key", "")
+    snap_seed = snap.get("seed", "")
+    snap_engine = snap.get("engine", "")
+
+    info_md = (
+        f"# {meta.get('title', safe_title)}\n\n"
+        f"- 匯出來源：{source_kind}\n"
+        f"- 語言：{meta.get('lang', '')} | 引擎：{snap_engine} | Seed：{snap_seed}\n"
+        f"- BPM：{snap_bpm} | 調性：{snap_key} | 拍號：{th.get('time_signature', '')}\n"
+        f"- 風格摘要：{active.get('pitch_summary', '')}\n"
+        f"- 渲染當時的英文 Style Prompt：{snap_style}\n\n"
+        f"## 原始創意簡報\n\n{song.get('brief', '')}\n"
+    )
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(f"{safe_title}.{out_ext}", audio_bytes)
+        if snap_lyrics:
+            zf.writestr(f"{safe_title}_lyrics.txt", snap_lyrics + "\n")
+        zf.writestr(f"{safe_title}_info.md", info_md)
+        if song.get("abc"):
+            zf.writestr(f"{safe_title}_score.abc", song["abc"] + "\n")
+
+    export_meta = {
+        "source": source_kind,
+        "format": out_ext,
+        "fallback": "1" if format_fallback else "0",
+    }
+    return buf.getvalue(), f"{safe_title}_{out_ext}.zip", export_meta
+
+
+def adopt_candidate(song_id: str, cand_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """採用定稿：把候選音檔與當時的詞曲快照複製到 final/（並清理不同副檔名的舊 master.* 防殘留 MD-06）。"""
+    cid = validate_cand_id(cand_id)
+    sdir = _require_song_dir(song_id, cfg)
+    cdir = sdir / "candidates"
+    info = _read_json(cdir / f"{cid}.json")
+    if not isinstance(info, dict):
+        raise FileNotFoundError("找不到候選版本")
+    audio_src = cdir / info["audio_file"]
+    if not audio_src.is_file():
+        raise FileNotFoundError("候選音檔不存在")
+    fdir = sdir / "final"
+    fdir.mkdir(parents=True, exist_ok=True)
+    ext = audio_src.suffix or ".flac"
+    dst_audio = fdir / f"master{ext}"
+    # MD-06 修正：備份並清理所有既有 master.<audio_ext>（包含不同副檔名的舊定稿），避免殘留誤讀
+    for old_ext in ("flac", "wav", "mp3", "ogg", "opus"):
+        old_p = fdir / f"master.{old_ext}"
+        if old_p.is_file():
+            backup_file(sdir, f"final/master.{old_ext}")
+            if old_p != dst_audio:
+                try:
+                    old_p.unlink()
+                except OSError:
+                    pass
+    shutil.copy2(audio_src, dst_audio)
+    _write_json(sdir, "final/master.json", {**info, "adopted_at": now_iso()})
+    _touch_meta(sdir, stage="final", adopted_candidate=cand_id)
+    return load_song(song_id, cfg)
+
+
+def delete_song(song_id: str, cfg: dict[str, Any] | None = None) -> None:
+    """UX-08 修正：刪除歌曲改移至 <library>/.trash/ 回收桶，不再永久 rmtree。"""
+    sdir = safe_song_dir(song_id, cfg)
+    if sdir.is_dir():
+        trash_root = library_dir(cfg) / ".trash"
+        trash_root.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        dst = trash_root / f"{sdir.name}_{stamp}"
+        shutil.move(str(sdir), str(dst))

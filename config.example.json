@@ -1,0 +1,80 @@
+{
+  "library": "./songs",
+  "language": "zh-TW",
+  "port": 8030,
+  "default_provider": "basalt_qwen4",
+  "providers": [
+    {
+      "id": "basalt_qwen4",
+      "type": "openai",
+      "name": "Basalt · Qwen4-35B-A3B（本機預設）",
+      "base_url": "http://127.0.0.1:8080/v1",
+      "model": "Qwen4-35B-A3B-Uncensored-NVFP4",
+      "key_env": "",
+      "context_tokens": 32768,
+      "max_output": 4096,
+      "temperature": 0.8,
+      "json_mode": false,
+      "basalt_model_path": "",
+      "basalt_config_path": ""
+    },
+    {
+      "id": "deepseek",
+      "type": "openai",
+      "name": "DeepSeek API",
+      "base_url": "https://api.deepseek.com",
+      "model": "deepseek-chat",
+      "key_env": "DEEPSEEK_API_KEY",
+      "context_tokens": 128000,
+      "max_output": 8192,
+      "temperature": 0.85,
+      "json_mode": true
+    },
+    {
+      "id": "gemini",
+      "type": "gemini",
+      "name": "Google Gemini API",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta",
+      "model": "gemini-2.5-flash",
+      "key_env": "GEMINI_API_KEY",
+      "context_tokens": 1000000,
+      "max_output": 8192,
+      "temperature": 0.85,
+      "json_mode": true
+    }
+  ],
+  "stage_providers": {
+    "plan": "",
+    "lyrics": "",
+    "abc": "",
+    "audit": "",
+    "revise": ""
+  },
+  "basalt": {
+    "bin": "",
+    "workdir": "",
+    "host": "127.0.0.1",
+    "port": 8080,
+    "args": "--max-context 32768 --fit-max-tokens",
+    "idle_unload_minutes": 10,
+    "auto_free_comfy_on_start": true,
+    "auto_stop_on_comfy_render": true
+  },
+  "comfy": {
+    "url": "http://127.0.0.1:8188",
+    "default_engine": "yue2",
+    "timeout_sec": 900,
+    "auto_start": true,
+    "dir": "",
+    "python": "",
+    "launch_cmd": "",
+    "launch_args": "--disable-smart-memory --use-sage-attention",
+    "start_timeout_sec": 120
+  },
+  "defaults": {
+    "candidate_count": 2,
+    "auto_audit": true,
+    "max_syllables_per_line": 18,
+    "default_song_lang": "zh-TW"
+  }
+}

@@ -1,0 +1,175 @@
+{
+  "id": "pack_classical",
+  "name": "🎻 古典、電影史詩與進行曲包",
+  "description": "巴洛克管弦、浪漫派交響、久石讓式電影配樂、史詩預告、蘇聯／北韓莊嚴進行曲",
+  "builtin": true,
+  "enabled": true,
+  "tracks": [
+    {
+      "id": "ref_baroque",
+      "title": "巴洛克宮廷大鍵琴與弦樂協奏",
+      "work": "維瓦第／巴哈風格",
+      "artist": "古典",
+      "era": "古典",
+      "role": "BGM",
+      "bpm": 116,
+      "key": "G minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        5,
+        6,
+        7,
+        8,
+        6,
+        7,
+        9,
+        7
+      ],
+      "mood_summary": "精緻工整、華麗對位的大鍵琴與小提琴齊奏，帶有歐洲貴族宮廷與宿命戲劇張力。",
+      "style_traits": "Baroque chamber orchestra concerto, 116 bpm, sparkling harpsichord continuo, crisp virtuosic violin counterpoint, rich cello bassline, regal aristocratic tension, pure instrumental.",
+      "avoid": [
+        "electronic drums",
+        "synth bass",
+        "electric guitar"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（維瓦第／巴哈風格）"
+      ]
+    },
+    {
+      "id": "ref_romantic_sym",
+      "title": "浪漫派史詩交響樂（星海與悲壯）",
+      "work": "馬勒／德弗札克／銀英古典風",
+      "artist": "古典",
+      "era": "古典",
+      "role": "BGM",
+      "bpm": 78,
+      "key": "E minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        2,
+        4,
+        6,
+        9,
+        4,
+        7,
+        10,
+        4
+      ],
+      "mood_summary": "從極靜弦樂低鳴一路堆疊至全團銅管與定音鼓排山倒海的史詩交響，氣勢恢宏且悲憫。",
+      "style_traits": "Grand late-Romantic symphony orchestra, 78 bpm, lush emotional sweeping strings, noble French horn fanfares, dramatic brass swells, deep timpani rolls, vast tragic majesty, pure instrumental.",
+      "avoid": [
+        "pop drum kit",
+        "synth lead",
+        "rap vocals"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（馬勒／德弗札克／銀英古典風）"
+      ]
+    },
+    {
+      "id": "ref_ghibli_film",
+      "title": "久石讓式溫柔魔幻電影配樂",
+      "work": "吉卜力電影配樂風",
+      "artist": "久石讓風",
+      "era": "90s",
+      "role": "BGM",
+      "bpm": 92,
+      "key": "F major",
+      "time_signature": "3/4",
+      "energy_curve": [
+        3,
+        4,
+        6,
+        8,
+        5,
+        6,
+        8,
+        4
+      ],
+      "mood_summary": "清澈鋼琴與溫暖弦樂華爾滋交織，帶著童心、飛翔感與淡淡懷舊淚光的敘事電影音樂。",
+      "style_traits": "Heartwarming Japanese animated film orchestral score, 92 bpm in 3/4 waltz, expressive clear grand piano, tender soaring violins, warm woodwinds, nostalgic magical wonder, pure instrumental.",
+      "avoid": [
+        "heavy metal",
+        "trap beat",
+        "aggressive vocals"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（吉卜力電影配樂風）"
+      ]
+    },
+    {
+      "id": "ref_epic_trailer",
+      "title": "好萊塢史詩預告片震撼配樂",
+      "work": "Hans Zimmer / Two Steps From Hell 風",
+      "artist": "電影史詩",
+      "era": "10s",
+      "role": "BGM",
+      "bpm": 126,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        3,
+        5,
+        7,
+        10,
+        6,
+        8,
+        10,
+        10
+      ],
+      "mood_summary": "低沉銅管 Braaam 震撼開場、太鼓與弦樂短音急促推進，最後全合唱與銅管全面炸裂。",
+      "style_traits": "Massive Hollywood epic trailer orchestral score, 126 bpm, deep cinematic brass braaams, thundering taiko war drums, urgent staccato string ostinato, colossal heroic choir climax.",
+      "avoid": [
+        "lo-fi chill",
+        "acoustic folk",
+        "comedy whistle"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Hans Zimmer / Two Steps From Hell 風）"
+      ]
+    },
+    {
+      "id": "ref_state_march",
+      "title": "北韓／蘇聯莊嚴閱兵進行曲",
+      "work": "紅軍合唱團／牡丹峰進行曲風",
+      "artist": "進行曲",
+      "era": "70-80s",
+      "role": "單曲",
+      "bpm": 122,
+      "key": "C major",
+      "time_signature": "2/4",
+      "energy_curve": [
+        7,
+        7,
+        8,
+        10,
+        7,
+        8,
+        10,
+        10
+      ],
+      "mood_summary": "銅管號角、清脆軍鼓、手風琴與男女大合唱一字一頓鏗鏘有力，極適合玩正經荒謬反差！",
+      "style_traits": "Monumental state parade march anthem, 122 bpm in crisp 2/4 march meter, triumphant brass fanfare, sharp military snare drum, bright accordion, resolute operatic lead vocal with booming mixed choir.",
+      "avoid": [
+        "lo-fi chill",
+        "mumbled vocal",
+        "trap hi-hats",
+        "casual whisper"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（紅軍合唱團／牡丹峰進行曲風）"
+      ]
+    }
+  ]
+}

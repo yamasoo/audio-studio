@@ -1,0 +1,171 @@
+{
+  "id": "pack_jazz_rock",
+  "name": "🎷 爵士、靈魂、搖滾與金屬包",
+  "description": "深夜酷派爵士、福音靈魂 R&B、經典硬搖滾、交響金屬、雷鬼放鬆律動",
+  "builtin": true,
+  "enabled": true,
+  "tracks": [
+    {
+      "id": "ref_cool_jazz",
+      "title": "深夜雨窗酷派爵士三重奏",
+      "work": "Bill Evans / Miles Davis 風",
+      "artist": "爵士",
+      "era": "70-80s",
+      "role": "BGM",
+      "bpm": 88,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        3,
+        4,
+        5,
+        6,
+        5,
+        6,
+        6,
+        3
+      ],
+      "mood_summary": "微醺低調的弱音小號、溫暖爵士鋼琴與輕刷鈸，像凌晨兩點在昏黃爵士酒吧獨酌。",
+      "style_traits": "Intimate late-night cool jazz quartet, 88 bpm, warm muted trumpet, smoky acoustic piano voicings, mellow walking upright bass, soft brushed ride cymbal, sophisticated melancholic lounge mood.",
+      "avoid": [
+        "EDM drop",
+        "distorted metal guitar",
+        "shouting"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Bill Evans / Miles Davis 風）"
+      ]
+    },
+    {
+      "id": "ref_rnb_gospel",
+      "title": "深情靈魂 R&B 與福音合唱",
+      "work": "現代靈魂樂 / Gospel 風",
+      "artist": "R&B / 福音",
+      "era": "00s",
+      "role": "單曲",
+      "bpm": 86,
+      "key": "Eb major",
+      "time_signature": "6/8",
+      "energy_curve": [
+        3,
+        5,
+        7,
+        9,
+        5,
+        7,
+        10,
+        5
+      ],
+      "mood_summary": "絲滑厚實的電風琴與 Rhodes、搖擺 6/8 律動，副歌拉進震撼靈魂福音大合唱，張力極強。",
+      "style_traits": "Soulful R&B Gospel anthem, 86 bpm in swaying 6/8 groove, rich Hammond B3 organ, warm Rhodes piano, deep pocket bass, powerhouse expressive lead vocal lifted by soaring gospel choir.",
+      "avoid": [
+        "8-bit chiptune",
+        "thrash metal"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（現代靈魂樂 / Gospel 風）"
+      ]
+    },
+    {
+      "id": "ref_classic_rock",
+      "title": "經典熱血硬搖滾公路金曲",
+      "work": "Queen / Bon Jovi 式體育場搖滾",
+      "artist": "搖滾",
+      "era": "70-80s",
+      "role": "單曲",
+      "bpm": 124,
+      "key": "E major",
+      "time_signature": "4/4",
+      "energy_curve": [
+        6,
+        6,
+        8,
+        10,
+        7,
+        8,
+        10,
+        9
+      ],
+      "mood_summary": "標誌性大氣電吉他 Riff、厚實大鼓踩點與萬人齊唱的副歌，開闊爽朗、公路感十足。",
+      "style_traits": "Classic 80s arena hard rock anthem, 124 bpm, crunchy iconic electric guitar riffs, big reverberant live stadium drums, driving bass, soaring anthemic sing-along chorus with powerful rock vocal.",
+      "avoid": [
+        "lo-fi chill",
+        "ambient drone"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Queen / Bon Jovi 式體育場搖滾）"
+      ]
+    },
+    {
+      "id": "ref_symphonic_metal",
+      "title": "歐洲哥德交響金屬史詩",
+      "work": "Nightwish / Epica 風",
+      "artist": "交響金屬",
+      "era": "00s",
+      "role": "單曲",
+      "bpm": 146,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        6,
+        7,
+        8,
+        10,
+        7,
+        9,
+        10,
+        9
+      ],
+      "mood_summary": "猛烈雙踏重金屬吉他牆結合完整交響管弦與清亮女高音美聲，華麗、神聖又極度震撼。",
+      "style_traits": "European symphonic gothic metal, 146 bpm, heavy chugging distorted guitars, relentless double-kick drums, sweeping cinematic orchestra and choir, soaring operatic female lead vocal.",
+      "avoid": [
+        "bossa nova",
+        "lo-fi chill",
+        "mumble rap"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Nightwish / Epica 風）"
+      ]
+    },
+    {
+      "id": "ref_reggae",
+      "title": "牙買加陽光海灘雷鬼律動",
+      "work": "Bob Marley 經典雷鬼風",
+      "artist": "雷鬼",
+      "era": "70-80s",
+      "role": "單曲",
+      "bpm": 82,
+      "key": "A major",
+      "time_signature": "4/4",
+      "energy_curve": [
+        4,
+        5,
+        5,
+        6,
+        5,
+        5,
+        6,
+        4
+      ],
+      "mood_summary": "招牌反拍電吉他切音（Skank）、渾厚圓潤低音貝斯與搖擺鼓點，超適合輕鬆吐槽與自嘲歌。",
+      "style_traits": "Laid-back roots Reggae groove, 82 bpm, classic off-beat skank rhythm guitar, warm deep sub-bassline, relaxed one-drop drums, sunny Hammond organ bubble, easygoing soulful vocal.",
+      "avoid": [
+        "fast double-kick",
+        "heavy metal distortion"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Bob Marley 經典雷鬼風）"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,239 @@
+{
+  "id": "pack_anime",
+  "name": "🎬 動漫經典包",
+  "description": "銀英 ED、鋼彈 SEED、Muv-Luv OP、星際牛仔、EVA、和風動漫與現代搖滾動漫代表作",
+  "builtin": true,
+  "enabled": true,
+  "tracks": [
+    {
+      "id": "ref_logh_ed",
+      "title": "光の橋を越えて（在光之橋上）",
+      "work": "銀河英雄傳說 OVA ED",
+      "artist": "小椋佳",
+      "era": "70-80s",
+      "role": "ED",
+      "bpm": 74,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        2,
+        3,
+        4,
+        6,
+        4,
+        5,
+        7,
+        3
+      ],
+      "mood_summary": "慢板溫柔、帶古典哀愁與浩瀚星海餘韻的抒情片尾曲，完全不熱血。",
+      "style_traits": "Slow classical-influenced 80s Japanese anime ballad ED, 74 bpm, warm acoustic grand piano, lush sweeping string orchestra, gentle harp arpeggios, dignified nostalgic bittersweet mood, expressive tender vocal, peaceful lingering outro.",
+      "avoid": [
+        "fast double-kick drums",
+        "heavy distorted guitars",
+        "heroic battle hype",
+        "shouting"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（銀河英雄傳說 OVA ED）"
+      ]
+    },
+    {
+      "id": "ref_seed_op",
+      "title": "INVOKE / Realize 疾走機戰風",
+      "work": "機動戰士鋼彈 SEED OP",
+      "artist": "T.M.Revolution",
+      "era": "00s",
+      "role": "OP",
+      "bpm": 148,
+      "key": "F# minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        6,
+        5,
+        8,
+        10,
+        6,
+        8,
+        10,
+        7
+      ],
+      "mood_summary": "00 年代數位合成器＋疾走電吉他＋戲劇性悲壯高音男聲的經典機戰 OP。",
+      "style_traits": "2000s high-speed digital J-rock mecha anime opening, 148 bpm, pulsing arpeggiated synths, sharp distorted guitars, urgent driving rock drums, dramatic emotional soaring male vocal, bittersweet heroic tension.",
+      "avoid": [
+        "slow acoustic folk",
+        "lo-fi chill",
+        "ambient"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（機動戰士鋼彈 SEED OP）"
+      ]
+    },
+    {
+      "id": "ref_seed_ed",
+      "title": "あんなに一緒だったのに（曾經如此相伴）",
+      "work": "機動戰士鋼彈 SEED ED",
+      "artist": "See-Saw",
+      "era": "00s",
+      "role": "ED",
+      "bpm": 122,
+      "key": "E minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        4,
+        5,
+        6,
+        8,
+        5,
+        7,
+        9,
+        5
+      ],
+      "mood_summary": "清冷電吉他撥弦配透明感女聲與推進鼓點，哀傷又帶宿命餘韻的經典片尾切入感。",
+      "style_traits": "2000s melancholic Japanese anime ending theme, 122 bpm, crisp clean electric guitar arpeggios, haunting strings, steady dramatic mid-tempo drums, clear crystalline emotional female vocal, poignant tragic beauty.",
+      "avoid": [
+        "cheerful pop",
+        "comedy brass",
+        "heavy metal growl"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（機動戰士鋼彈 SEED ED）"
+      ]
+    },
+    {
+      "id": "ref_muvluv_op",
+      "title": "未来への咆哮",
+      "work": "Muv-Luv Alternative OP",
+      "artist": "JAM Project",
+      "era": "00s",
+      "role": "OP",
+      "bpm": 176,
+      "key": "E minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        7,
+        6,
+        8,
+        10,
+        7,
+        9,
+        10,
+        8
+      ],
+      "mood_summary": "悲壯又極度熱血的機戰片頭曲：急促弦樂切入失真電吉他與高速雙踏鼓，副歌高亢爆發。",
+      "style_traits": "High-energy 176 bpm tragic heroic symphonic J-rock mecha anime opening, urgent dramatic string ostinato, fast double-kick drums, distorted lead electric guitars, soaring anthemic chorus with passionate high-register vocals.",
+      "avoid": [
+        "slow acoustic ballad",
+        "lo-fi chill"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（Muv-Luv Alternative OP）"
+      ]
+    },
+    {
+      "id": "ref_bebop_op",
+      "title": "Tank! 大樂隊爵士疾走",
+      "work": "星際牛仔 Cowboy Bebop OP",
+      "artist": "Seatbelts",
+      "era": "90s",
+      "role": "OP",
+      "bpm": 160,
+      "key": "C minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        5,
+        7,
+        8,
+        10,
+        7,
+        9,
+        10,
+        9
+      ],
+      "mood_summary": "狂野酷炫的 Big Band 硬派爵士：走路貝斯、邦哥鼓、炸裂銅管齊奏與薩克斯風即興。",
+      "style_traits": "Explosive 90s Big Band bebop jazz anime opening, 160 bpm, fiery horn section brass stabs, walking upright bass, crisp Latin bongo percussion, virtuosic alto saxophone solo, stylish noir cool energy.",
+      "avoid": [
+        "EDM drop",
+        "slow piano ballad",
+        "heavy metal distortion"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（星際牛仔 Cowboy Bebop OP）"
+      ]
+    },
+    {
+      "id": "ref_waanime",
+      "title": "紅蓮華 / 妖艷和風戰鬥動漫",
+      "work": "鬼滅之刃 / 和風動漫 OP",
+      "artist": "LiSA 風",
+      "era": "10s",
+      "role": "OP",
+      "bpm": 135,
+      "key": "E minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        3,
+        5,
+        7,
+        10,
+        6,
+        8,
+        10,
+        7
+      ],
+      "mood_summary": "前奏先以溫柔鋼琴／尺八鋪陳，副歌瞬間炸開搖滾電吉他與三味線的高燃和風動漫曲。",
+      "style_traits": "Modern Japanese wagakki-rock anime opening, 135 bpm, quiet piano and shakuhachi flute opening exploding into distorted rock guitars, shamisen riffs, taiko percussion, passionate powerhouse female rock vocal.",
+      "avoid": [
+        "lo-fi chill",
+        "bossa nova"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（鬼滅之刃 / 和風動漫 OP）"
+      ]
+    },
+    {
+      "id": "ref_bocchi_rock",
+      "title": "青春コンプレックス / 現代吉他搖滾",
+      "work": "孤獨搖滾！OP",
+      "artist": "結束バンド",
+      "era": "20s",
+      "role": "OP",
+      "bpm": 190,
+      "key": "B major",
+      "time_signature": "4/4",
+      "energy_curve": [
+        7,
+        6,
+        8,
+        10,
+        7,
+        8,
+        10,
+        8
+      ],
+      "mood_summary": "極速清爽又帶點青春焦慮的現代日系樂團搖滾：高密電吉他刷弦、俐落主奏線與直率少女主唱。",
+      "style_traits": "Fast modern Japanese indie guitar-rock anime opening, 190 bpm, bright crunchy dual electric guitars, agile melodic bassline, tight snappy live drums, earnest youthful energetic female vocal.",
+      "avoid": [
+        "orchestral choir",
+        "slow ambient",
+        "brass march"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（孤獨搖滾！OP）"
+      ]
+    }
+  ]
+}

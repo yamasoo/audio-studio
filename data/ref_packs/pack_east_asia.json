@@ -1,0 +1,236 @@
+{
+  "id": "pack_east_asia",
+  "name": "🏯 和風、時代劇與東亞流行包",
+  "description": "日式時代劇、和風搖滾、演歌、80s City Pop、K-Pop、中國古風與華語抒情／台式搖滾",
+  "builtin": true,
+  "enabled": true,
+  "tracks": [
+    {
+      "id": "ref_jidaigeki",
+      "title": "日式時代劇／大河劇肅殺配樂",
+      "work": "時代劇／武士對決 BGM",
+      "artist": "和風管弦",
+      "era": "70-80s",
+      "role": "BGM",
+      "bpm": 96,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        3,
+        5,
+        7,
+        9,
+        5,
+        7,
+        9,
+        4
+      ],
+      "mood_summary": "蒼涼尺八獨奏、緊繃三味線撥弦與低沉太鼓，瞬間拉出武士拔刀對峙的江戶氛圍。",
+      "style_traits": "Traditional Japanese Jidaigeki samurai drama score, 96 bpm, haunting shakuhachi bamboo flute, sharp tsugaru shamisen plucks, resonant taiko war drums, dramatic orchestral strings, pure instrumental.",
+      "avoid": [
+        "EDM synth",
+        "funk slap bass",
+        "pop vocals"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（時代劇／武士對決 BGM）"
+      ]
+    },
+    {
+      "id": "ref_wapop",
+      "title": "千本櫻式疾走和風流行搖滾",
+      "work": "和樂器樂團／Vocaloid 和風",
+      "artist": "和風流行",
+      "era": "10s",
+      "role": "單曲",
+      "bpm": 154,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        6,
+        7,
+        8,
+        10,
+        7,
+        8,
+        10,
+        8
+      ],
+      "mood_summary": "高速三味線、箏、尺八與現代電吉他貝斯激烈碰撞，節奏明快洗腦、祭典感爆棚。",
+      "style_traits": "Fast upbeat Japanese wagakki-pop rock, 154 bpm, rapid shamisen and koto riffs layered over punchy electric guitars and energetic rock drums, catchy festive Japanese pentatonic melody, bright expressive vocal.",
+      "avoid": [
+        "slow ambient",
+        "jazz ballad"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（和樂器樂團／Vocaloid 和風）"
+      ]
+    },
+    {
+      "id": "ref_enka",
+      "title": "昭和酒館哀愁演歌",
+      "work": "美空雲雀／石川小百合風",
+      "artist": "演歌",
+      "era": "70-80s",
+      "role": "單曲",
+      "bpm": 76,
+      "key": "A minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        3,
+        4,
+        6,
+        8,
+        5,
+        6,
+        8,
+        4
+      ],
+      "mood_summary": "泣訴般的小提琴、顫音電吉他與薩克斯風，配深情濃郁轉音唱腔，演繹深夜港都與人生滄桑。",
+      "style_traits": "Classic Showa-era Japanese Enka ballad, 76 bpm, weeping orchestral strings, tremolo clean electric guitar, soulful tenor saxophone fills, deeply emotional vibrato vocal with kobushi ornamentation.",
+      "avoid": [
+        "fast EDM",
+        "trap beat",
+        "metal scream"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（美空雲雀／石川小百合風）"
+      ]
+    },
+    {
+      "id": "ref_citypop",
+      "title": "80s 東京深夜霓虹 City Pop",
+      "work": "山下達郎／竹內瑪莉亞風",
+      "artist": "City Pop",
+      "era": "70-80s",
+      "role": "單曲",
+      "bpm": 112,
+      "key": "F major",
+      "time_signature": "4/4",
+      "energy_curve": [
+        5,
+        6,
+        7,
+        9,
+        6,
+        7,
+        9,
+        6
+      ],
+      "mood_summary": "彈跳 Slap 貝斯、溫暖電鋼琴與閃亮銅管點綴，帶著 80 年代都會兜風與微醺懷舊感。",
+      "style_traits": "1980s Japanese City Pop groove, 112 bpm, funky slap electric bass, warm Rhodes electric piano, shimmering DX7 synths, crisp brass stabs, clean chorus rhythm guitar, breezy silky nostalgic vocal.",
+      "avoid": [
+        "heavy metal distortion",
+        "dark gothic choir"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（山下達郎／竹內瑪莉亞風）"
+      ]
+    },
+    {
+      "id": "ref_kpop_dance",
+      "title": "現代 K-Pop 高密度洗腦舞曲",
+      "work": "現代 K-Pop 團體風",
+      "artist": "K-Pop",
+      "era": "20s",
+      "role": "單曲",
+      "bpm": 126,
+      "key": "C# minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        6,
+        6,
+        8,
+        10,
+        7,
+        8,
+        10,
+        8
+      ],
+      "mood_summary": "俐落重低音貝斯、精準切分電子鼓組、副歌極度洗腦的記憶點與充滿自信的俐落唱跳感。",
+      "style_traits": "Polished modern K-Pop dance-pop track, 126 bpm, punchy synth bass, crisp tight electronic percussion, dynamic pre-chorus drop into infectious anthemic hook, sleek confident vocal layers.",
+      "avoid": [
+        "slow orchestral waltz",
+        "acoustic folk"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（現代 K-Pop 團體風）"
+      ]
+    },
+    {
+      "id": "ref_cn_guofeng",
+      "title": "中國傳統古風武俠抒情",
+      "work": "仙俠／古風武俠 OST",
+      "artist": "古風",
+      "era": "00s",
+      "role": "單曲",
+      "bpm": 82,
+      "key": "D minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        2,
+        4,
+        6,
+        8,
+        4,
+        6,
+        9,
+        3
+      ],
+      "mood_summary": "悠遠竹笛、如泣如訴的二胡與古箏流水音，搭配清雅深情中文人聲，畫面感十足。",
+      "style_traits": "Lyrical traditional Chinese guofeng wuxia ballad, 82 bpm, expressive bamboo dizi flute, mournful erhu fiddle, flowing guzheng zither arpeggios, warm orchestral strings, poetic tender Mandarin vocal.",
+      "avoid": [
+        "trap hi-hats",
+        "heavy metal",
+        "funk slap bass"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（仙俠／古風武俠 OST）"
+      ]
+    },
+    {
+      "id": "ref_tw_rock",
+      "title": "台式草根搖滾／市井戲劇風",
+      "work": "伍佰／茄子蛋式草根搖滾",
+      "artist": "華語搖滾",
+      "era": "90s",
+      "role": "單曲",
+      "bpm": 118,
+      "key": "A minor",
+      "time_signature": "4/4",
+      "energy_curve": [
+        5,
+        6,
+        7,
+        9,
+        6,
+        7,
+        10,
+        7
+      ],
+      "mood_summary": "粗獷帶汗味的電吉他、直球鼓點與充滿江湖氣與真性情的滄桑唱腔，最貼近台灣市井故事。",
+      "style_traits": "Gritty heartfelt Taiwanese rock ballad-anthem, 118 bpm, raw overdriven electric guitar riffs, solid live rock drums, warm organ backing, passionate unpolished raspy expressive vocal, sing-along chorus.",
+      "avoid": [
+        "sterile EDM",
+        "minimalist ambient"
+      ],
+      "favorite": false,
+      "source": "classic_pack",
+      "sources": [
+        "內建經典參考包（伍佰／茄子蛋式草根搖滾）"
+      ]
+    }
+  ]
+}
