@@ -44,6 +44,17 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Audio Studio", docs_url=None, redoc_url=None, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def _security_headers(request, call_next):
+    resp = await call_next(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    return resp
+
+
 fe = install(app, app_name="audio-studio", jobs={"/api/jobs": api.runner}, fs=False)
 app.include_router(api.router)
 

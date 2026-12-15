@@ -171,8 +171,26 @@ def normalize_spec_proposal(raw: dict[str, Any]) -> dict[str, Any]:
             if c_bad:
                 theory_warnings.append(f"{sec.get('tag', '')} 和弦含無效符號：{', '.join(c_bad[:3])}")
 
+    # MD-07 修正：驗證調性與羅馬級數一致性（例如 D minor 不應使用大調級數 I - V - vi - IV）
+    is_minor_family = any(tok in key.lower() for tok in ("minor", "dorian", "phrygian", "locrian"))
+    first_tok = (core_chords_clean.split(" - ")[0].strip() if core_chords_clean else "")
+    if is_minor_family and first_tok == "I":
+        theory_warnings.append(f"調性為 {key}（小調系），但核心和弦使用大調主和弦級數 I，建議改用小調進行（如 i - VI - III - VII）")
+    elif not is_minor_family and first_tok == "i":
+        theory_warnings.append(f"調性為 {key}（大調系），但核心和弦以小調主和弦 i 開頭，請確認是否為刻意借用")
+
     total_bars = sum(int(s.get("bars") or 0) for s in sections)
-    beats_per_bar = 3.0 if ts in ("3/4", "6/8") else (2.0 if ts == "2/4" else (5.0 if ts == "5/4" else 4.0))
+    _BEATS_PER_BAR = {
+        "2/4": 2.0,
+        "3/4": 3.0,
+        "4/4": 4.0,
+        "5/4": 5.0,
+        "6/8": 3.0,
+        "7/8": 3.5,
+        "9/8": 4.5,
+        "12/8": 6.0,
+    }
+    beats_per_bar = _BEATS_PER_BAR.get(ts, 4.0)
     est_sec = int(round((total_bars * beats_per_bar / max(55, bpm)) * 60.0))
     if total_bars < 16:
         theory_warnings.append(f"總小節數偏短（{total_bars} 小節，約 {est_sec} 秒），建議至少 24 小節以上")
@@ -203,6 +221,26 @@ def normalize_spec_proposal(raw: dict[str, Any]) -> dict[str, Any]:
         "provider_id": str(raw.get("provider_id") or ""),
         "model_name": str(raw.get("model_name") or ""),
     }
+
+
+def enrich_render_style(style: str, spec_active: dict[str, Any] | None) -> str:
+    """MD-07 修正：渲染前將樂理和弦進行與段落能量摘要注入英文 style prompt，確保渲染器收到和聲與結構線索。"""
+    base = sanitize_style_prompt(style)
+    if not isinstance(spec_active, dict):
+        return base
+    th = spec_active.get("theory") or {}
+    additions: list[str] = []
+    chords = str(th.get("chord_progression_core") or "").strip()
+    if chords and chords.lower() not in base.lower():
+        additions.append(f"{chords} chord progression")
+    secs = spec_active.get("sections") or []
+    if secs:
+        tags = [str(s.get("tag") or "").strip("[] ") for s in secs[:6] if s.get("tag")]
+        if tags and "structure:" not in base.lower():
+            additions.append("structure: " + "-".join(tags))
+    if not additions:
+        return base
+    return sanitize_style_prompt(f"{base}, {', '.join(additions)}")
 
 
 def count_singable_units(line: str) -> int:

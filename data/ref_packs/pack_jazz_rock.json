@@ -13,6 +13,12 @@
       "era": "70-80s",
       "role": "BGM",
       "bpm": 88,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "D minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -46,6 +52,12 @@
       "era": "00s",
       "role": "單曲",
       "bpm": 86,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "Eb major",
       "time_signature": "6/8",
       "energy_curve": [
@@ -78,6 +90,12 @@
       "era": "70-80s",
       "role": "單曲",
       "bpm": 124,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "E major",
       "time_signature": "4/4",
       "energy_curve": [
@@ -110,6 +128,12 @@
       "era": "00s",
       "role": "單曲",
       "bpm": 146,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "D minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -143,6 +167,12 @@
       "era": "70-80s",
       "role": "單曲",
       "bpm": 82,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "A major",
       "time_signature": "4/4",
       "energy_curve": [
@@ -167,5 +197,6 @@
         "內建經典參考包（Bob Marley 經典雷鬼風）"
       ]
     }
-  ]
+  ],
+  "seed_version": 2
 }

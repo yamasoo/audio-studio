@@ -13,6 +13,12 @@
       "era": "70-80s",
       "role": "ED",
       "bpm": 74,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "D minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -47,6 +53,12 @@
       "era": "00s",
       "role": "OP",
       "bpm": 148,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "F# minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -80,6 +92,12 @@
       "era": "00s",
       "role": "ED",
       "bpm": 122,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "E minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -113,6 +131,12 @@
       "era": "00s",
       "role": "OP",
       "bpm": 176,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "E minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -145,6 +169,12 @@
       "era": "90s",
       "role": "OP",
       "bpm": 160,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "C minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -178,6 +208,12 @@
       "era": "10s",
       "role": "OP",
       "bpm": 135,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "E minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -210,6 +246,12 @@
       "era": "20s",
       "role": "OP",
       "bpm": 190,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "B major",
       "time_signature": "4/4",
       "energy_curve": [
@@ -235,5 +277,6 @@
         "內建經典參考包（孤獨搖滾！OP）"
       ]
     }
-  ]
+  ],
+  "seed_version": 2
 }

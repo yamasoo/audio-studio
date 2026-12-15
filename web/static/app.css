@@ -1,4 +1,12 @@
 /* Audio Studio 專屬樣式（建立在 fekit tokens 之上，頂列與選單對齊 Novel Studio） */
+/* UX-20 修正：把語意 token 明確對應到 fekit tokens，消除未定義 CSS 變數 */
+:root {
+  --muted: var(--fg-muted, var(--ink-2, #6b7280));
+  --border: var(--line, rgba(127, 127, 127, 0.28));
+  --panel: var(--bg-elev, var(--surface, transparent));
+  --bg-soft: var(--bg-2, rgba(127, 127, 127, 0.08));
+  --danger: var(--err, #ef4444);
+}
 .as-wrap { max-width: 1140px; margin: 0 auto; padding: 18px 20px 60px; }
 .as-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .as-header h1 { margin: 0; font-size: 1.45rem; }

@@ -33,6 +33,8 @@ class TestE2ESmoke(unittest.TestCase):
         """驗證 index.html 內所有引用的 CSS / JS 靜態檔皆回 200 且非空。"""
         r = self.client.get("/")
         self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(r.headers.get("x-frame-options"), "DENY")
         assets = re.findall(r'(?:src|href)="(/static/[^"]+|/fekit/[^"]+)"', r.text)
         self.assertGreaterEqual(len(assets), 10)
         self.assertIn("/static/waveform_player.js", assets)

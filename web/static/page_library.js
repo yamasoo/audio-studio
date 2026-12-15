@@ -235,7 +235,7 @@
         ...(chosen.length
           ? chosen.map((c) => h("span", { class: "badge b-ok as-tag-pill" }, [
               c.name,
-              h("button", { type: "button", class: "as-x", onclick: () => { curIds = curIds.filter((x) => x !== c.id); paintSelBar(); paintGrid(); } }, "×"),
+              h("button", { type: "button", class: "as-x", "aria-label": `移除風格卡 ${c.name}`, onclick: () => { curIds = curIds.filter((x) => x !== c.id); paintSelBar(); paintGrid(); } }, "×"),
             ]))
           : [h("span", { class: "small muted" }, "尚未選取（點擊下方卡片裝備，或按抽卡）")])
       );
@@ -662,33 +662,47 @@
       }
 
       if (viewMode === "cards") {
-        refContentHost.replaceChildren(h("div", { class: "as-grid" }, list.map((r) => h("div", {
-          class: "as-card" + (focusedId === r.id ? " selected" : ""),
-          onclick: () => { focusedId = r.id; paintRefs(); },
-        }, [
-          h("div", { class: "as-row" }, [
-            h("strong", { class: "as-grow" }, r.title),
-            h("span", { class: "badge" }, r.role || "單曲"),
-            h("span", { class: "badge" }, `${r.bpm} BPM`),
-          ]),
-          h("div", { class: "small muted" }, [r.work, r.era].filter(Boolean).join(" · ")),
-          h("div", { class: "small" }, r.mood_summary || ""),
-          miniEnergyBars(r.energy_curve),
-        ]))));
+        refContentHost.replaceChildren(h("div", { class: "as-grid" }, list.map((r) => {
+          const focusCard = () => { focusedId = r.id; paintRefs(); };
+          return h("div", {
+            class: "as-card" + (focusedId === r.id ? " selected" : ""),
+            tabindex: "0",
+            role: "button",
+            "aria-pressed": String(focusedId === r.id),
+            onclick: focusCard,
+            onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusCard(); } },
+          }, [
+            h("div", { class: "as-row" }, [
+              h("strong", { class: "as-grow" }, r.title),
+              h("span", { class: "badge" }, r.role || "單曲"),
+              h("span", { class: "badge" }, `${r.bpm} BPM`),
+            ]),
+            h("div", { class: "small muted" }, [r.work, r.era].filter(Boolean).join(" · ")),
+            h("div", { class: "small" }, r.mood_summary || ""),
+            miniEnergyBars(r.energy_curve),
+          ]);
+        })));
       } else {
         refContentHost.replaceChildren(h("div", { class: "as-ref-list" }, list.map((r) => {
           const star = h("button", {
-            type: "button", class: "as-star" + (r.favorite ? " on" : ""), title: "加入／取消常用收藏",
+            type: "button", class: "as-star" + (r.favorite ? " on" : ""), title: "加入／取消常用收藏", "aria-label": `切換收藏 ${r.title}`,
             onclick: async (e) => {
               e.stopPropagation();
-              const res = await FE.api(`/api/references/${encodeURIComponent(r.id)}/favorite`, { method: "POST" });
-              r.favorite = res.favorite;
-              paintRefs();
+              try {
+                const res = await FE.api(`/api/references/${encodeURIComponent(r.id)}/favorite`, { method: "POST" });
+                r.favorite = res.favorite;
+                paintRefs();
+              } catch (err) { AS.fail(err); }
             },
           }, r.favorite ? "★" : "☆");
+          const focusRow = () => { focusedId = r.id; paintRefs(); };
           return h("div", {
             class: "as-ref-row" + (focusedId === r.id ? " selected" : ""),
-            onclick: () => { focusedId = r.id; paintRefs(); },
+            tabindex: "0",
+            role: "button",
+            "aria-pressed": String(focusedId === r.id),
+            onclick: focusRow,
+            onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focusRow(); } },
           }, [
             star,
             h("div", { class: "as-ellip" }, [h("strong", {}, r.title), h("div", { class: "small muted as-ellip" }, r.work || r.artist || "")]),

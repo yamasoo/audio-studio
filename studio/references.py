@@ -48,12 +48,43 @@ def _save_pack(pack: dict[str, Any]) -> dict[str, Any]:
     return pack
 
 
+SEED_SCHEMA_VERSION = 2
+
+
 def _ensure_packs_bootstrapped() -> None:
+    """MD-05 修正：若內建經典包不存在或版本低於 SEED_SCHEMA_VERSION，自動合併最新 provenance／field_confidence／調性修正，並保留使用者 favorite 與 enabled 設定。"""
     PACKS_DIR.mkdir(parents=True, exist_ok=True)
     for seed in ref_seeds.CLASSIC_PACKS:
         p = _pack_path(seed["id"])
         if not p.is_file():
-            _save_pack(seed)
+            _save_pack({**seed, "seed_version": SEED_SCHEMA_VERSION})
+            continue
+        try:
+            existing = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            _save_pack({**seed, "seed_version": SEED_SCHEMA_VERSION})
+            continue
+        if int(existing.get("seed_version") or 0) < SEED_SCHEMA_VERSION:
+            fav_by_id = {
+                t.get("id"): bool(t.get("favorite"))
+                for t in (existing.get("tracks") or [])
+                if isinstance(t, dict) and t.get("id")
+            }
+            seed_ids = {t["id"] for t in seed["tracks"]}
+            merged_tracks = [
+                {**t, "favorite": fav_by_id.get(t["id"], bool(t.get("favorite")))}
+                for t in seed["tracks"]
+            ]
+            # 保留使用者手動加進該包的非種子曲目
+            for t in (existing.get("tracks") or []):
+                if isinstance(t, dict) and t.get("id") and t["id"] not in seed_ids:
+                    merged_tracks.append(t)
+            _save_pack({
+                **seed,
+                "enabled": bool(existing.get("enabled", True)),
+                "seed_version": SEED_SCHEMA_VERSION,
+                "tracks": merged_tracks,
+            })
 
     user_p = _pack_path(USER_PACK_ID)
     if not user_p.is_file():

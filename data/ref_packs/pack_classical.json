@@ -13,6 +13,12 @@
       "era": "古典",
       "role": "BGM",
       "bpm": 116,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "G minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -46,6 +52,12 @@
       "era": "古典",
       "role": "BGM",
       "bpm": 78,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "E minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -79,6 +91,12 @@
       "era": "90s",
       "role": "BGM",
       "bpm": 92,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "F major",
       "time_signature": "3/4",
       "energy_curve": [
@@ -112,6 +130,12 @@
       "era": "10s",
       "role": "BGM",
       "bpm": 126,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "D minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -145,6 +169,12 @@
       "era": "70-80s",
       "role": "單曲",
       "bpm": 122,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "C major",
       "time_signature": "2/4",
       "energy_curve": [
@@ -171,5 +201,6 @@
         "內建經典參考包（紅軍合唱團／牡丹峰進行曲風）"
       ]
     }
-  ]
+  ],
+  "seed_version": 2
 }

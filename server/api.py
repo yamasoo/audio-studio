@@ -705,10 +705,11 @@ def _job_render(
             label = f"正式母帶 第 {i + 1}/{total_count} 版"
         job.set(phase="rendering", note=f"ComfyUI ({eng.upper()}) 正在渲染{label}…", progress=(i, total_count))
         try:
+            render_style = theory.enrich_render_style(style, active)
             if uploaded_ref_name:
                 graph, seed = comfy.build_yue2_cover_graph(
                     ref_audio_name=uploaded_ref_name,
-                    style=style,
+                    style=render_style,
                     lyrics=lyrics,
                     yue2_cfg=comfy_cfg.get("yue2") or {},
                     duration_preset=song["meta"].get("duration_preset", "full"),
@@ -718,7 +719,7 @@ def _job_render(
                 if is_draft:
                     ace_cfg["steps"] = min(int(ace_cfg.get("steps") or 30), 14)
                 graph, seed = comfy.build_acestep_graph(
-                    style=style,
+                    style=render_style,
                     lyrics=lyrics,
                     acestep_cfg=ace_cfg,
                     bpm=th.get("bpm", 120),
@@ -731,7 +732,7 @@ def _job_render(
                 abc_text = (song.get("abc") or "") if abc_mode == "custom" else ""
                 plan_abc = abc_mode in ("auto", "custom")
                 graph, seed = comfy.build_yue2_graph(
-                    style=style,
+                    style=render_style,
                     lyrics=lyrics,
                     yue2_cfg=comfy_cfg.get("yue2") or {},
                     abc_text=abc_text,

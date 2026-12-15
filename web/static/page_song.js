@@ -88,12 +88,12 @@
     function renderBriefPane() {
       const titleIn = h("input", { type: "text", value: meta.title || "", oninput: () => setDirty(true) });
       const briefIn = h("textarea", { rows: "6", placeholder: "直接說人話：參考哪部作品、什麼風格混搭、想講什麼故事…", oninput: () => setDirty(true) }, songData.brief || "");
-      const langSel = h("select", {}, AS.LANG_OPTIONS.map(([v, l]) => h("option", { value: v, selected: meta.lang === v }, l)));
-      const durSel = h("select", {}, [
+      const langSel = h("select", { onchange: () => setDirty(true) }, AS.LANG_OPTIONS.map(([v, l]) => h("option", { value: v, selected: meta.lang === v }, l)));
+      const durSel = h("select", { onchange: () => setDirty(true) }, [
         h("option", { value: "full", selected: meta.duration_preset !== "short" }, "完整版（約 3–4 分鐘）"),
         h("option", { value: "short", selected: meta.duration_preset === "short" }, "精簡版（約 1.5–2 分鐘）"),
       ]);
-      const engSel = h("select", {}, [
+      const engSel = h("select", { onchange: () => setDirty(true) }, [
         h("option", { value: "yue2", selected: meta.engine !== "acestep" }, "YuE2（長歌／詞曲與 ABC 樂譜）"),
         h("option", { value: "acestep", selected: meta.engine === "acestep" }, "ACE-Step 1.5（快速編曲抽卡）"),
       ]);
@@ -112,7 +112,7 @@
           if (card) {
             items.push(h("span", { class: "badge b-ok as-tag-pill", title: card.summary || "" }, [
               `🎴 ${card.name} (${(card.bpm || [90, 130])[0]}–${(card.bpm || [90, 130])[1]} BPM)`,
-              h("button", { type: "button", class: "as-x", onclick: () => { curStyleIds = curStyleIds.filter((x) => x !== sid); paintDeck(); } }, "×"),
+              h("button", { type: "button", class: "as-x", "aria-label": `移除風格卡 ${card.name}`, onclick: () => { curStyleIds = curStyleIds.filter((x) => x !== sid); setDirty(true); paintDeck(); } }, "×"),
             ]));
           }
         }
@@ -121,7 +121,7 @@
           if (m) {
             items.push(h("span", { class: "badge as-tag-pill" }, [
               `🎭 情緒：${m.name}`,
-              h("button", { type: "button", class: "as-x", onclick: () => { curMoodId = ""; paintDeck(); } }, "×"),
+              h("button", { type: "button", class: "as-x", "aria-label": `移除情緒卡 ${m.name}`, onclick: () => { curMoodId = ""; setDirty(true); paintDeck(); } }, "×"),
             ]));
           }
         }
@@ -130,7 +130,7 @@
           if (r) {
             items.push(h("span", { class: "badge b-warn as-tag-pill", title: r.mood_summary || "" }, [
               `📀 參考曲：${r.title} (${r.role || ""} · ${r.bpm} BPM)`,
-              h("button", { type: "button", class: "as-x", onclick: () => { curRefId = ""; paintDeck(); } }, "×"),
+              h("button", { type: "button", class: "as-x", "aria-label": `移除參考曲 ${r.title}`, onclick: () => { curRefId = ""; setDirty(true); paintDeck(); } }, "×"),
             ]));
           }
         }
@@ -146,6 +146,7 @@
           const res = await FE.api("/api/styles/gacha", { method: "POST", body: { mode } });
           curStyleIds = (res.cards || []).map((c) => c.id);
           curMoodId = (res.mood && res.mood.id) || "";
+          setDirty(true);
           paintDeck();
           AS.toast("🎲 抽中：" + (res.cards || []).map((c) => c.name).join(" × ") + (res.mood ? `（${res.mood.name}）` : ""), "ok");
         } catch (err) { AS.fail(err); }
@@ -194,6 +195,7 @@
                   }
                   curStyleIds = (r.cards || []).map((c) => c.id);
                   curMoodId = (r.mood && r.mood.id) || "";
+                  setDirty(true);
                   paintDeck();
                   AS.toast(`已裝備：【${names}】${mood}`, "ok");
                 },
@@ -220,6 +222,7 @@
               onclick: () => AS.openStylePickerModal && AS.openStylePickerModal(curStyleIds, curMoodId, (ids, mid) => {
                 curStyleIds = ids;
                 curMoodId = mid;
+                setDirty(true);
                 paintDeck();
               }),
             }, "🎴 挑選風格卡（最多 2 張）"),
@@ -232,6 +235,7 @@
                 const rfR = await FE.api("/api/references").catch(() => ({ references: refLib }));
                 refLib = rfR.references || refLib;
                 curRefId = rid;
+                setDirty(true);
                 paintDeck();
               }),
             }, "📀 挑選／查證參考曲"),

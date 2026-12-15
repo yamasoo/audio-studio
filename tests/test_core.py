@@ -75,17 +75,23 @@ class TestTheoryAndProviders(unittest.TestCase):
         self.assertEqual(clean, "Cmaj7 - C/G - Csus4 - Am7")
         self.assertEqual(bad, ["INVALID_XYZ"])
         prop = theory.normalize_spec_proposal({
-            "theory": {"bpm": 120, "key": "D Dorian", "time_signature": "12/8", "chord_progression_core": "Dm7 - G7 - NOPE"},
+            "theory": {"bpm": 120, "key": "D Dorian", "time_signature": "12/8", "chord_progression_core": "I - V - vi - IV - NOPE"},
             "sections": [{"name": "短歌", "tag": "[Chorus]", "bars": 4, "energy": 8, "chords": "Dm7 - BAD!"}],
         })
         self.assertEqual(prop["theory"]["key"], "D Dorian")
         self.assertEqual(prop["theory"]["time_signature"], "12/8")
         self.assertEqual(prop["theory"]["total_bars"], 4)
+        # 12/8 為 6.0 四分音符拍/小節：4 小節 * 6 拍 / 120 BPM * 60 = 12 秒（不再錯算成 8 秒）
+        self.assertEqual(prop["theory"]["estimated_duration_sec"], 12)
         self.assertTrue(any("無效符號" in w for w in prop["theory"]["warnings"]))
+        self.assertTrue(any("小調系" in w for w in prop["theory"]["warnings"]))
         self.assertTrue(any("偏短" in w for w in prop["theory"]["warnings"]))
+        enriched = theory.enrich_render_style("Epic march", prop)
+        self.assertIn("chord progression", enriched)
+        self.assertIn("structure: Chorus", enriched)
 
     def test_resolve_api_key_env_allowlist(self):
-        # SEC-02 回歸測試：精確白名單（不允許任意 *_API_KEY）、不跨 App 讀 Keyring、驗證 Provider URL
+        # SEC-02 回歸測試：精確白名單、不跨 App 讀 Keyring、封鎖任意第三方 HTTPS 主機
         with mock.patch.dict("os.environ", {"AWS_SECRET_ACCESS_KEY": "leaked!", "DEEPSEEK_API_KEY": "sk-ok", "RANDOM_CUSTOM_API_KEY": "sk-blocked"}, clear=False):
             self.assertEqual(config.resolve_api_key("test_sec_prov", "AWS_SECRET_ACCESS_KEY"), ("", ""))
             self.assertEqual(config.resolve_api_key("test_sec_prov", "RANDOM_CUSTOM_API_KEY"), ("", ""))
@@ -93,16 +99,24 @@ class TestTheoryAndProviders(unittest.TestCase):
         self.assertEqual(config.KEYRING_SERVICES, ("audio-studio",))
         self.assertEqual(config.validate_provider_url("http://127.0.0.1:8080/v1/"), "http://127.0.0.1:8080/v1")
         self.assertEqual(config.validate_provider_url("https://api.deepseek.com/v1"), "https://api.deepseek.com/v1")
-        for bad_url in ("file:///etc/passwd", "http://169.254.169.254/latest", "http://evil.example.com/v1"):
+        for bad_url in ("file:///etc/passwd", "http://169.254.169.254/latest", "http://evil.example.com/v1", "https://evil.example/v1"):
             with self.assertRaises(ValueError):
                 config.validate_provider_url(bad_url)
 
     def test_sec01_config_whitelist_and_launch_cmd(self):
-        # SEC-01 回歸測試：禁止寫入未授權頂層設定鍵與注入危險 launch_cmd
+        # SEC-01 回歸測試：禁止寫入未授權鍵、禁止透過 Web API 改 basalt.bin / comfy.launch_cmd / comfy.python、禁止 python -c 與 .bat
         with self.assertRaises(ValueError):
             config.sanitize_config_update({"evil_key": 123})
         with self.assertRaises(ValueError):
+            config.sanitize_config_update({"basalt": {"bin": "C:/tmp/evil.exe", "args": "--x"}})
+        with self.assertRaises(ValueError):
+            config.sanitize_config_update({"comfy": {"launch_cmd": "C:/tmp/evil.bat"}})
+        with self.assertRaises(ValueError):
             config.validate_launch_cmd("cmd.exe /c calc.exe")
+        with self.assertRaises(ValueError):
+            config.validate_launch_cmd('python -c "__import__(\'os\').system(\'calc\')"')
+        with self.assertRaises(ValueError):
+            config.validate_launch_cmd("C:/tmp/evil.bat")
         with self.assertRaises(ValueError):
             config.validate_launch_cmd("python.exe main.py & calc.exe")
         self.assertEqual(config.validate_launch_cmd("python.exe main.py --port 8188"), "python.exe main.py --port 8188")
@@ -433,12 +447,18 @@ class TestStylesAndReferences(unittest.TestCase):
         self.assertEqual(res2["field_confidence"]["bpm"], "ai_estimated")
 
     def test_md05_seed_provenance_and_flamenco_key(self):
-        # MD-05 回歸測試：內建種子曲皆標註 provenance，且佛朗明哥為 E Phrygian 不再矛盾
+        # MD-05 回歸測試：內建種子曲與實際磁碟 data/ref_packs/pack_world.json 皆已遷移至 E Phrygian + provenance
+        import json as _json
         from studio import ref_seeds
         all_tracks = [t for p in ref_seeds.CLASSIC_PACKS for t in p["tracks"]]
         self.assertTrue(all(t.get("provenance") == "curated_seed" for t in all_tracks))
         flam = next(t for t in all_tracks if t["id"] == "ref_flamenco")
         self.assertEqual(flam["key"], "E Phrygian")
+        real_world = _json.loads((ROOT / "data" / "ref_packs" / "pack_world.json").read_text(encoding="utf-8"))
+        real_flam = next(t for t in real_world["tracks"] if t["id"] == "ref_flamenco")
+        self.assertEqual(real_flam["key"], "E Phrygian")
+        self.assertEqual(real_flam["provenance"], "curated_seed")
+        self.assertIn("field_confidence", real_flam)
 
 
 class TestFastAPIAndJobs(unittest.TestCase):

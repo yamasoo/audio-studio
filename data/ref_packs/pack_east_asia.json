@@ -13,6 +13,12 @@
       "era": "70-80s",
       "role": "BGM",
       "bpm": 96,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "D minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -46,6 +52,12 @@
       "era": "10s",
       "role": "單曲",
       "bpm": 154,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "D minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -78,6 +90,12 @@
       "era": "70-80s",
       "role": "單曲",
       "bpm": 76,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "A minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -111,6 +129,12 @@
       "era": "70-80s",
       "role": "單曲",
       "bpm": 112,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "F major",
       "time_signature": "4/4",
       "energy_curve": [
@@ -143,6 +167,12 @@
       "era": "20s",
       "role": "單曲",
       "bpm": 126,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "C# minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -175,6 +205,12 @@
       "era": "00s",
       "role": "單曲",
       "bpm": 82,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "D minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -208,6 +244,12 @@
       "era": "90s",
       "role": "單曲",
       "bpm": 118,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "A minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -232,5 +274,6 @@
         "內建經典參考包（伍佰／茄子蛋式草根搖滾）"
       ]
     }
-  ]
+  ],
+  "seed_version": 2
 }

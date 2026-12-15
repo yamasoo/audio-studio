@@ -13,6 +13,12 @@
       "era": "90s",
       "role": "BGM",
       "bpm": 104,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "G major",
       "time_signature": "4/4",
       "energy_curve": [
@@ -46,6 +52,12 @@
       "era": "00s",
       "role": "BGM",
       "bpm": 166,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "D minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -79,6 +91,12 @@
       "era": "10s",
       "role": "BGM",
       "bpm": 138,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "D minor",
       "time_signature": "3/4",
       "energy_curve": [
@@ -112,6 +130,12 @@
       "era": "10s",
       "role": "BGM",
       "bpm": 84,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "A minor",
       "time_signature": "3/4",
       "energy_curve": [
@@ -145,6 +169,12 @@
       "era": "10s",
       "role": "BGM",
       "bpm": 114,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "F minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -178,6 +208,12 @@
       "era": "10s",
       "role": "BGM",
       "bpm": 156,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "C minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -203,5 +239,6 @@
         "內建經典參考包（Undertale / 洛克人 BGM）"
       ]
     }
-  ]
+  ],
+  "seed_version": 2
 }

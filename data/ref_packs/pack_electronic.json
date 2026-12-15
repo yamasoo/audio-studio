@@ -13,6 +13,12 @@
       "era": "10s",
       "role": "單曲",
       "bpm": 108,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "A minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -45,6 +51,12 @@
       "era": "20s",
       "role": "BGM",
       "bpm": 128,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "F minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -78,6 +90,12 @@
       "era": "20s",
       "role": "BGM",
       "bpm": 76,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "F major",
       "time_signature": "4/4",
       "energy_curve": [
@@ -111,6 +129,12 @@
       "era": "10s",
       "role": "BGM",
       "bpm": 174,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "C minor",
       "time_signature": "4/4",
       "energy_curve": [
@@ -143,6 +167,12 @@
       "era": "90s",
       "role": "BGM",
       "bpm": 65,
+      "provenance": "curated_seed",
+      "field_confidence": {
+        "bpm": "curated_reference",
+        "key": "curated_reference",
+        "style_traits": "curated_reference"
+      },
       "key": "C major",
       "time_signature": "4/4",
       "energy_curve": [
@@ -168,5 +198,6 @@
         "內建經典參考包（Brian Eno / 科幻太空冥想）"
       ]
     }
-  ]
+  ],
+  "seed_version": 2
 }
