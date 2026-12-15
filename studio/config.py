@@ -128,6 +128,16 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "top_p": 0.9,
             "generate_audio_codes": True,
         },
+        "moss": {
+            "unet_name": "",
+            "clip_name": "",
+            "vae_name": "",
+            "steps": 25,
+            "cfg": 2.5,
+            "sampler": "er_sde",
+            "scheduler": "simple",
+            "negative": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+        },
     },
     "defaults": {
         "candidate_count": 2,

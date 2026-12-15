@@ -600,3 +600,180 @@ def submit_and_wait_audio(
         time.sleep(1.5)
 
     raise ComfyError(f"等待 ComfyUI 渲染逾時（超過 {timeout_sec} 秒）")
+
+
+# ---------------------------------------------------------------------------
+# MOSS-Image 專輯封面出圖（與 Novel Studio moss.api.json 完全對齊）
+# ---------------------------------------------------------------------------
+MOSS_ASPECTS: dict[str, tuple[int, int]] = {
+    "1:1": (1024, 1024),
+    "16:9": (1280, 720),
+    "9:16": (768, 1344),
+}
+
+MOSS_NEGATIVE_DEFAULT = "nsfw, worst quality, bad anatomy, watermark, jpeg artifact"
+
+
+def _pick_model_match(candidates: list[str], needles: tuple[str, ...]) -> str:
+    for needle in needles:
+        nl = needle.lower()
+        for item in candidates:
+            if nl in str(item).lower():
+                return str(item)
+    return ""
+
+
+def _list_node_choices(base: str, node_class: str, field: str) -> list[str]:
+    try:
+        info = _req(base, f"/object_info/{node_class}", timeout=8)
+        req = ((info.get(node_class) or {}).get("input") or {}).get("required") or {}
+        spec = req.get(field)
+        if isinstance(spec, list) and spec and isinstance(spec[0], list):
+            return [str(x) for x in spec[0]]
+    except Exception:
+        pass
+    return []
+
+
+def guess_moss_models(base: str) -> dict[str, Any]:
+    """從 ComfyUI /object_info 自動偵測 MOSS-Image 所需的 UNET / Qwen3.5 9B CLIP / Flux2 VAE。"""
+    unets = _list_node_choices(base, "UNETLoader", "unet_name")
+    clips = _list_node_choices(base, "CLIPLoader", "clip_name")
+    vaes = _list_node_choices(base, "VAELoader", "vae_name")
+    return {
+        "unet_name": _pick_model_match(unets, ("moss_image", "moss")),
+        "clip_name": _pick_model_match(clips, ("qwen3.5_9b", "qwen3.5", "qwen_3.5")),
+        "vae_name": _pick_model_match(vaes, ("flux2-vae", "flux2", "ae.safetensors")),
+        "available": {
+            "unets": [u for u in unets if "moss" in u.lower()][:20] or unets[:20],
+            "clips": [c for c in clips if "qwen" in c.lower()][:20] or clips[:20],
+            "vaes": [v for v in vaes if "flux" in v.lower() or "ae" in v.lower()][:20] or vaes[:20],
+        },
+    }
+
+
+def build_moss_cover_graph(
+    *,
+    prompt: str,
+    moss_cfg: dict[str, Any],
+    aspect: str = "1:1",
+    seed: int | None = None,
+) -> tuple[dict[str, Any], int]:
+    """組裝 MOSS-Image 專輯封面 API Graph（對齊 Novel Studio examples/comfy/moss.api.json）。"""
+    unet_name = str(moss_cfg.get("unet_name") or "").strip()
+    clip_name = str(moss_cfg.get("clip_name") or "").strip()
+    vae_name = str(moss_cfg.get("vae_name") or "").strip()
+    if not (unet_name and clip_name and vae_name):
+        raise ComfyError("尚未設定完整的 MOSS-Image 模型檔名（UNET / Qwen3.5 9B CLIP / Flux2 VAE），請先在設定頁按「🔍 自動偵測 MOSS 模型」。")
+
+    w, h = MOSS_ASPECTS.get(aspect, (1024, 1024))
+    sd = int(seed) if seed is not None else random.randint(1, 2**48 - 1)
+    neg = str(moss_cfg.get("negative") or MOSS_NEGATIVE_DEFAULT).strip()
+
+    graph: dict[str, Any] = {
+        "1": {
+            "class_type": "UNETLoader",
+            "inputs": {"unet_name": unet_name, "weight_dtype": "default"},
+        },
+        "2": {
+            "class_type": "CLIPLoader",
+            "inputs": {"clip_name": clip_name, "type": "moss_image", "device": "default"},
+        },
+        "3": {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": vae_name},
+        },
+        "5": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"clip": ["2", 0], "text": (prompt or "").strip()},
+        },
+        "6": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"clip": ["2", 0], "text": neg},
+        },
+        "7": {
+            "class_type": "EmptyFlux2LatentImage",
+            "inputs": {"width": w, "height": h, "batch_size": 1},
+        },
+        "8": {
+            "class_type": "KSampler",
+            "inputs": {
+                "model": ["1", 0],
+                "positive": ["5", 0],
+                "negative": ["6", 0],
+                "latent_image": ["7", 0],
+                "seed": sd,
+                "steps": int(moss_cfg.get("steps", 25)),
+                "cfg": float(moss_cfg.get("cfg", 2.5)),
+                "sampler_name": moss_cfg.get("sampler") or "er_sde",
+                "scheduler": moss_cfg.get("scheduler") or "simple",
+                "denoise": 1.0,
+            },
+        },
+        "9": {
+            "class_type": "VAEDecode",
+            "inputs": {"samples": ["8", 0], "vae": ["3", 0]},
+        },
+        "10": {
+            "class_type": "SaveImage",
+            "inputs": {"images": ["9", 0], "filename_prefix": "audio_studio/moss_cover"},
+        },
+    }
+    return graph, sd
+
+
+def _extract_image_output(history_entry: dict[str, Any]) -> dict[str, str] | None:
+    outputs = history_entry.get("outputs") or {}
+    for _nid, out in outputs.items():
+        if not isinstance(out, dict):
+            continue
+        items = out.get("images")
+        if isinstance(items, list) and items:
+            first = items[0]
+            if isinstance(first, dict) and first.get("filename"):
+                return {
+                    "filename": first["filename"],
+                    "subfolder": first.get("subfolder", ""),
+                    "type": first.get("type", "output"),
+                }
+    return None
+
+
+def submit_and_wait_image(
+    base: str,
+    graph: dict[str, Any],
+    *,
+    timeout_sec: int = 360,
+    on_poll: Callable[[], None] | None = None,
+) -> tuple[bytes, str]:
+    """送出 ComfyUI MOSS-Image 任務並等待成品圖片回傳。"""
+    client_id = uuid.uuid4().hex
+    res = _req(base, "/prompt", data={"prompt": graph, "client_id": client_id}, timeout=20)
+    prompt_id = res.get("prompt_id")
+    if not prompt_id:
+        raise ComfyError(f"ComfyUI 沒有回傳 prompt_id：{res}")
+
+    deadline = time.time() + max(60, int(timeout_sec))
+    while time.time() < deadline:
+        if on_poll:
+            try:
+                on_poll()
+            except BaseException:
+                cancel_prompt(base, prompt_id)
+                raise
+        hist = _req(base, f"/history/{prompt_id}", timeout=15)
+        entry = hist.get(prompt_id) if isinstance(hist, dict) else None
+        if isinstance(entry, dict):
+            status_obj = entry.get("status") or {}
+            if status_obj.get("status_str") == "error":
+                msgs = status_obj.get("messages") or []
+                raise ComfyError(f"ComfyUI MOSS-Image 出圖失敗：{msgs}")
+            img_ref = _extract_image_output(entry)
+            if img_ref:
+                qs = urllib.parse.urlencode(img_ref)
+                raw = _req(base, f"/view?{qs}", timeout=60, raw=True)
+                ext = "." + img_ref["filename"].rsplit(".", 1)[-1] if "." in img_ref["filename"] else ".png"
+                return raw, ext
+        time.sleep(1.2)
+
+    raise ComfyError(f"等待 MOSS-Image 出圖逾時（超過 {timeout_sec} 秒）")

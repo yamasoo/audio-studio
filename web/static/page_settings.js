@@ -177,6 +177,13 @@
     const cmf = c.comfy || {};
     const y2 = cmf.yue2 || {};
     const ace = cmf.acestep || {};
+    const moss = cmf.moss || {};
+    const mossUnetIn = h("input", { type: "text", value: moss.unet_name || "", placeholder: "留空則出圖時自動偵測 moss_image…" });
+    const mossClipIn = h("input", { type: "text", value: moss.clip_name || "", placeholder: "留空則自動偵測 qwen3.5_9b…" });
+    const mossVaeIn = h("input", { type: "text", value: moss.vae_name || "", placeholder: "留空則自動偵測 flux2-vae…" });
+    const mossStepsIn = h("input", { type: "number", value: String(moss.steps || 25), min: "8", max: "60" });
+    const mossCfgIn = h("input", { type: "number", step: "0.1", value: String(moss.cfg || 2.5), min: "1.0", max: "10.0" });
+    const mossOut = h("div", { class: "small muted as-mt" }, "");
     const cmfUrlIn = h("input", { type: "text", value: cmf.url || "http://127.0.0.1:8188" });
     const cmfEngSel = h("select", {}, [
       h("option", { value: "yue2", selected: cmf.default_engine !== "acestep" }, "YuE2（預設）"),
@@ -331,6 +338,36 @@
             h("label", { class: "f" }, [h("span", {}, "長度（秒）"), aceDurIn]),
           ]),
         ]),
+        FE.section("MOSS-Image 專輯封面模型（與 Novel Studio 同源）", { color: "accent", sub: "留空時會在出封面自動從 ComfyUI 偵測 moss_image / qwen3.5_9b / flux2-vae" }, [
+          h("div", { class: "as-row as-mb" }, [
+            h("button", {
+              class: "btn btn-sm btn-primary",
+              type: "button",
+              onclick: async () => {
+                mossOut.textContent = "偵測 ComfyUI 內的 MOSS 模型…";
+                try {
+                  const res = await FE.api("/api/comfy/moss/detect", { method: "POST", body: { url: cmfUrlIn.value.trim() } });
+                  if (res.unet_name) mossUnetIn.value = res.unet_name;
+                  if (res.clip_name) mossClipIn.value = res.clip_name;
+                  if (res.vae_name) mossVaeIn.value = res.vae_name;
+                  mossOut.textContent = `✓ 已偵測：UNET=${res.unet_name || "未找到"}｜CLIP=${res.clip_name || "未找到"}｜VAE=${res.vae_name || "未找到"}（記得按右上角儲存設定）`;
+                } catch (err) {
+                  mossOut.textContent = "✗ " + (err.detail || err.message || err);
+                }
+              },
+            }, "🔍 自動偵測 MOSS 模型"),
+          ]),
+          h("div", { class: "as-grid3" }, [
+            h("label", { class: "f" }, [h("span", {}, "MOSS UNET 檔名"), mossUnetIn]),
+            h("label", { class: "f" }, [h("span", {}, "Qwen3.5 9B CLIP 檔名"), mossClipIn]),
+            h("label", { class: "f" }, [h("span", {}, "Flux2 VAE 檔名"), mossVaeIn]),
+          ]),
+          h("div", { class: "as-grid2" }, [
+            h("label", { class: "f" }, [h("span", {}, "取樣步數（Steps，建議 25）"), mossStepsIn]),
+            h("label", { class: "f" }, [h("span", {}, "CFG（建議 2.5）"), mossCfgIn]),
+          ]),
+          mossOut,
+        ]),
       ]),
       defaults: h("div", {}, [
         FE.section("創作與防雷規則", { color: "accent" }, [
@@ -413,6 +450,14 @@
               unet_name: aceUnetIn.value.trim(),
               steps: Number(aceStepsIn.value) || 30,
               duration: Number(aceDurIn.value) || 180,
+            },
+            moss: {
+              ...moss,
+              unet_name: mossUnetIn.value.trim(),
+              clip_name: mossClipIn.value.trim(),
+              vae_name: mossVaeIn.value.trim(),
+              steps: Number(mossStepsIn.value) || 25,
+              cfg: Number(mossCfgIn.value) || 2.5,
             },
           },
           defaults: {

@@ -161,6 +161,7 @@ def list_songs(cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
             "has_lyrics": (d / "lyrics.md").is_file() and bool((d / "lyrics.md").read_text(encoding="utf-8").strip()),
             "has_abc": (d / "score.abc").is_file() and bool((d / "score.abc").read_text(encoding="utf-8").strip()),
             "has_final": bool(meta.get("adopted_candidate")),
+            "has_cover": get_final_cover_path(d) is not None,
             "summary": (spec.get("active") or {}).get("pitch_summary", ""),
         })
     items.sort(key=lambda x: x.get("updated_at") or "", reverse=True)
@@ -198,6 +199,7 @@ def load_song(song_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]
     history = _read_json(sdir / "feedback_history.json", [])
     tdir = sdir / ".studio" / "trash"
     trashed_cnt = len(list(tdir.glob("cand_*.json"))) if tdir.is_dir() else 0
+    cover_prompt = (sdir / "cover_prompt.txt").read_text(encoding="utf-8").strip() if (sdir / "cover_prompt.txt").is_file() else ""
     return {
         "meta": {**meta, "id": song_id},
         "brief": brief.strip(),
@@ -206,6 +208,9 @@ def load_song(song_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]
         "abc": abc.strip(),
         "audit": audit,
         "candidates": list_candidates(sdir),
+        "covers": list_covers(sdir),
+        "has_cover": get_final_cover_path(sdir) is not None,
+        "cover_prompt": cover_prompt,
         "trashed_candidates_count": trashed_cnt,
         "feedback_history": history,
     }
@@ -459,6 +464,7 @@ def export_song_zip(
     out_ext = src_audio.suffix.lstrip(".") or "flac"
     format_fallback = False
 
+    cover_path = get_final_cover_path(sdir)
     if fmt == "mp3" and out_ext != "mp3":
         ffmpeg_bin = shutil.which("ffmpeg")
         if ffmpeg_bin:
@@ -466,13 +472,36 @@ def export_song_zip(
                 tmp_mp3 = tf.name
             try:
                 creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+                ff_cmd = [ffmpeg_bin, "-y", "-v", "error", "-i", str(src_audio)]
+                if cover_path is not None:
+                    ff_cmd += [
+                        "-i", str(cover_path),
+                        "-map", "0:a", "-map", "1:v",
+                        "-b:a", "320k", "-c:v", "mjpeg",
+                        "-id3v2_version", "3",
+                        "-metadata:s:v", "title=Album cover",
+                        "-metadata:s:v", "comment=Cover (front)",
+                        "-metadata", f"title={meta.get('title') or safe_title}",
+                        tmp_mp3,
+                    ]
+                else:
+                    ff_cmd += ["-b:a", "320k", "-metadata", f"title={meta.get('title') or safe_title}", tmp_mp3]
                 proc = subprocess.run(
-                    [ffmpeg_bin, "-y", "-v", "error", "-i", str(src_audio), "-b:a", "320k", tmp_mp3],
+                    ff_cmd,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     timeout=60,
                     creationflags=creationflags,
                 )
+                if proc.returncode != 0 and cover_path is not None:
+                    # 若封面內嵌失敗，自動降級為純音訊 320k MP3
+                    proc = subprocess.run(
+                        [ffmpeg_bin, "-y", "-v", "error", "-i", str(src_audio), "-b:a", "320k", tmp_mp3],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        timeout=60,
+                        creationflags=creationflags,
+                    )
                 if proc.returncode == 0 and Path(tmp_mp3).is_file():
                     audio_bytes = Path(tmp_mp3).read_bytes()
                     out_ext = "mp3"
@@ -514,6 +543,8 @@ def export_song_zip(
         zf.writestr(f"{safe_title}_info.md", info_md)
         if song.get("abc"):
             zf.writestr(f"{safe_title}_score.abc", song["abc"] + "\n")
+        if cover_path is not None and cover_path.is_file():
+            zf.writestr(f"{safe_title}_cover{cover_path.suffix or '.png'}", cover_path.read_bytes())
 
     export_meta = {
         "source": source_kind,
@@ -685,3 +716,122 @@ def restore_trashed_candidate(song_id: str, cand_id: str, cfg: dict[str, Any] | 
     if not isinstance(info, dict):
         raise FileNotFoundError("還原後缺少候選詮釋資料")
     return info
+
+
+# ---------------------------------------------------------------------------
+# MOSS-Image 專輯封面管理（covers/ 候選與 final/cover.png 定稿）
+# ---------------------------------------------------------------------------
+_SAFE_COV_ID_RE = re.compile(r"^cov_\d{8}_\d{6}_[a-f0-9]{5}$")
+
+
+def validate_cover_id(cov_id: str) -> str:
+    cid = (cov_id or "").strip()
+    if not _SAFE_COV_ID_RE.match(cid):
+        raise ValueError(f"無效的封面版本 ID：{cov_id!r}")
+    return cid
+
+
+def get_final_cover_path(song_dir: Path) -> Path | None:
+    fdir = song_dir / "final"
+    for ext in ("png", "webp", "jpg", "jpeg"):
+        p = fdir / f"cover.{ext}"
+        if p.is_file():
+            return p
+    return None
+
+
+def list_covers(song_dir: Path) -> list[dict[str, Any]]:
+    cdir = song_dir / "covers"
+    if not cdir.is_dir():
+        return []
+    out: list[tuple[str, float, dict[str, Any]]] = []
+    for meta_file in cdir.glob("cov_*.json"):
+        info = _read_json(meta_file)
+        if not isinstance(info, dict):
+            continue
+        img_name = info.get("image_file") or ""
+        img_path = cdir / img_name if img_name else None
+        if img_path and img_path.is_file():
+            out.append((str(info.get("created_at") or ""), img_path.stat().st_mtime, info))
+    out.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [x[2] for x in out]
+
+
+def save_cover_prompt(song_id: str, prompt_text: str, cfg: dict[str, Any] | None = None) -> str:
+    sdir = _require_song_dir(song_id, cfg)
+    cleaned = (prompt_text or "").strip()
+    config.write_atomic(sdir / "cover_prompt.txt", cleaned + ("\n" if cleaned else ""))
+    _touch_meta(sdir)
+    return cleaned
+
+
+def add_cover(song_id: str, image_bytes: bytes, ext: str, info: dict[str, Any], cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    sdir = _require_song_dir(song_id, cfg)
+    cdir = sdir / "covers"
+    cdir.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    cid = f"cov_{stamp}_{uuid.uuid4().hex[:5]}"
+    safe_ext = (ext or ".png").lower()
+    if not safe_ext.startswith("."):
+        safe_ext = "." + safe_ext
+    if safe_ext not in (".png", ".webp", ".jpg", ".jpeg"):
+        safe_ext = ".png"
+    img_name = f"{cid}{safe_ext}"
+    (cdir / img_name).write_bytes(image_bytes)
+    rec = {
+        "id": cid,
+        "image_file": img_name,
+        "created_at": now_iso(),
+        **info,
+    }
+    config.write_atomic(cdir / f"{cid}.json", json.dumps(rec, ensure_ascii=False, indent=2) + "\n")
+    _touch_meta(sdir)
+    return rec
+
+
+def adopt_cover(song_id: str, cov_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    cid = validate_cover_id(cov_id)
+    sdir = _require_song_dir(song_id, cfg)
+    cdir = sdir / "covers"
+    info = _read_json(cdir / f"{cid}.json")
+    if not isinstance(info, dict):
+        raise FileNotFoundError("找不到封面版本")
+    img_src = cdir / info["image_file"]
+    if not img_src.is_file():
+        raise FileNotFoundError("封面圖片檔不存在")
+    fdir = sdir / "final"
+    fdir.mkdir(parents=True, exist_ok=True)
+    ext = img_src.suffix or ".png"
+    dst = fdir / f"cover{ext}"
+    for old_ext in ("png", "webp", "jpg", "jpeg"):
+        old_p = fdir / f"cover.{old_ext}"
+        if old_p.is_file():
+            backup_file(sdir, f"final/cover.{old_ext}")
+            if old_p != dst:
+                try:
+                    old_p.unlink()
+                except OSError:
+                    pass
+    shutil.copy2(img_src, dst)
+    _write_json(sdir, "final/cover.json", {**info, "adopted_at": now_iso()})
+    _touch_meta(sdir, adopted_cover=cid)
+    return load_song(song_id, cfg)
+
+
+def delete_cover(song_id: str, cov_id: str, cfg: dict[str, Any] | None = None) -> bool:
+    cid = validate_cover_id(cov_id)
+    sdir = _require_song_dir(song_id, cfg)
+    meta = _read_json(sdir / "song.json") or {}
+    if meta.get("adopted_cover") == cid:
+        raise ValueError("這張圖片目前是正式封面，無法刪除。請先設其他版本為正式封面。")
+    cdir = sdir / "covers"
+    tdir = sdir / ".studio" / "trash"
+    tdir.mkdir(parents=True, exist_ok=True)
+    removed = False
+    for p in list(cdir.glob(f"{cid}.*")):
+        try:
+            shutil.move(str(p), str(tdir / p.name))
+            removed = True
+        except OSError:
+            pass
+    return removed

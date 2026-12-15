@@ -369,3 +369,111 @@ def build_revise_prompts(brief: str, spec: dict[str, Any], lyrics: str, abc: str
         f"【使用者的白話回饋】\n{feedback}\n"
     )
     return system, user
+
+
+# ---------------------------------------------------------------------------
+# MOSS-Image 專輯封面視覺總監（8 款唱片畫風預設 ＋ MOSS 原生版面 JSON）
+# ---------------------------------------------------------------------------
+COVER_STYLE_PRESETS: list[dict[str, str]] = [
+    {
+        "id": "anime_poster",
+        "label": "🎬 日系動畫單曲封面",
+        "en_style": "High-contrast Japanese cel-shaded anime key visual illustration, dramatic rim lighting, dynamic sweeping clouds and motion particles, crisp clean ink lines, vivid theatrical color palette",
+    },
+    {
+        "id": "citypop_vinyl",
+        "label": "🌇 80s 復古黑膠／City Pop",
+        "en_style": "1980s Japanese City Pop vinyl album cover painting by Hiroshi Nagai inspired aesthetic, crisp gouache acrylic flatness, turquoise twilight sky, neon palm reflections, nostalgic sunset palette",
+    },
+    {
+        "id": "propaganda_poster",
+        "label": "🚩 復古宣傳海報／進行曲風",
+        "en_style": "Bold mid-century socialist constructivist lithograph propaganda poster art, strong diagonal heroic composition, vermilion red, ochre gold and charcoal ink palette, textured vintage screenprint grain",
+    },
+    {
+        "id": "dark_fantasy_oil",
+        "label": "⚔️ 暗黑魂系奇幻油畫",
+        "en_style": "Monumental dark fantasy classical oil painting, dramatic chiaroscuro candlelight, ancient gothic cathedral ruins, heavy painterly impasto brushwork, muted ash gold and deep obsidian tones",
+    },
+    {
+        "id": "cyberpunk_neon",
+        "label": "🌃 賽博龐克雨夜霓虹",
+        "en_style": "Cinematic cyberpunk rain-soaked metropolis photography-illustration hybrid, glowing magenta and cyan neon reflections on wet asphalt, atmospheric mist, anamorphic lens bokeh",
+    },
+    {
+        "id": "ukiyoe_ink",
+        "label": "🌊 浮世繪／水墨和風",
+        "en_style": "Traditional Japanese woodblock ukiyo-e and sumi-e ink wash fusion on textured washi paper, expressive calligraphic brush strokes, indigo Prussian blue, vermilion seal accents, gold leaf highlights",
+    },
+    {
+        "id": "indie_minimal",
+        "label": "💿 極簡獨立唱片設計",
+        "en_style": "Minimalist modern indie record sleeve graphic design, Swiss grid typography sensibility, subtle matte paper texture, single evocative central motif with generous negative space",
+    },
+    {
+        "id": "cinematic_photo",
+        "label": "🎞️ 35mm 電影劇照質感",
+        "en_style": "35mm analog film still photography, Kodak Portra grain, natural golden-hour backlighting, shallow depth of field, intimate candid storytelling composition",
+    },
+]
+
+
+def build_cover_prompt_prompts(
+    *,
+    title: str,
+    subtitle: str,
+    brief: str,
+    spec: dict[str, Any] | None,
+    lyrics: str,
+    style_preset_id: str = "anime_poster",
+    include_title: bool = True,
+    aspect: str = "1:1",
+    extra_note: str = "",
+) -> tuple[str, str]:
+    """產出 MOSS-Image 原生版面 JSON（對齊 Novel Studio moss_layout_json 規範，支援原生多語歌名排版）。"""
+    preset = next((p for p in COVER_STYLE_PRESETS if p["id"] == style_preset_id), COVER_STYLE_PRESETS[0])
+    aspect_desc = {
+        "1:1": "square 1:1 album cover",
+        "16:9": "widescreen 16:9 music video thumbnail",
+        "9:16": "vertical 9:16 short-video cover poster",
+    }.get(aspect, "square 1:1 album cover")
+
+    system = """You are an Art Director creating a MOSS-Image native layout JSON prompt for an album/single cover.
+
+Output format (STRICT single-line JSON object, exact keys, no Markdown fences):
+{"summary":{"caption":"<60-150 words plain English prose describing the entire finished album cover>"},"items":[{"label":"character|object|text","caption":"<visual description and position>","text":"<only for label=text, exact verbatim string>"}]}
+
+Rules:
+1. Dominant art style: open summary.caption with the requested art medium/style and aspect framing; keep lighting, brushwork, and palette 100% faithful to that medium.
+2. items: 2 to 5 separate JSON objects. Each object has "label" ("character", "object", or "text") and "caption" describing appearance, materials, and frame position (top, bottom, left, right, center, foreground, background).
+3. Typography (CRITICAL):
+   - If visible title text IS requested, include a dedicated {"label":"text","caption":"...","text":"..."} item for the title (and optionally one for the subtitle).
+   - Copy the exact text VERBATIM in its original language (Traditional Chinese stays Traditional Chinese, Japanese stays Japanese). NEVER translate, shorten, or alter it.
+   - Specify clear typography placement, contrast color, and typeface style (e.g., bold condensed serif, brush calligraphy, clean sans-serif) so it integrates naturally as professional record-sleeve graphic design.
+   - If visible text is NOT requested, include NO "text" item and explicitly design a clean text-free illustration.
+4. No quality buzzwords ("masterpiece", "8k"), no bounding boxes, no negative prompt, no explanations. Reply with the JSON object ONLY."""
+
+    spec_summary = (spec or {}).get("pitch_summary") or ""
+    style_en = (spec or {}).get("style_prompt") or ""
+    th = (spec or {}).get("theory") or {}
+    lyric_excerpt = "\n".join((lyrics or "").splitlines()[:16])
+
+    text_instruction = (
+        f"YES — render the exact title verbatim: \"{title}\""
+        + (f" and subtitle verbatim: \"{subtitle}\"" if subtitle.strip() else "")
+        if include_title
+        else "NO — pure artwork with ZERO text, letters, logos, or watermarks."
+    )
+
+    user = (
+        f"Format: {aspect_desc}\n"
+        f"Target Visual Art Style: {preset['en_style']}\n"
+        f"Visible Text on Cover: {text_instruction}\n"
+        f"Song Title: {title}\n"
+        f"Song Concept / Brief: {brief}\n"
+        f"Musical Mood & Direction: {spec_summary}\n"
+        f"Musical Style Traits: {style_en} ({th.get('bpm', '')} BPM, {th.get('key', '')})\n"
+        f"Lyrics Excerpt (for visual imagery):\n{lyric_excerpt}\n"
+        + (f"Director Extra Visual Note: {extra_note}\n" if extra_note.strip() else "")
+    )
+    return system, user

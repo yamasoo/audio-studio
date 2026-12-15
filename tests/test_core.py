@@ -251,6 +251,35 @@ class TestComfyGraphs(unittest.TestCase):
             self.assertEqual(r2, "interrupted")
             self.assertIn(("/interrupt", {}), calls)
 
+    def test_moss_cover_graph_and_model_guess(self):
+        # 驗證 MOSS-Image 封面 Graph 對齊 Novel Studio moss.api.json 與 /object_info 自動偵測
+        g, sd = comfy.build_moss_cover_graph(
+            prompt='{"summary":{"caption":"Anime poster"},"items":[{"label":"text","caption":"top","text":"破曉"}]}',
+            moss_cfg={"unet_name": "moss_image_bf16.safetensors", "clip_name": "qwen3.5_9b.safetensors", "vae_name": "flux2-vae.safetensors", "steps": 25, "cfg": 2.5},
+            aspect="16:9",
+            seed=4242,
+        )
+        self.assertEqual(sd, 4242)
+        self.assertEqual(g["2"]["inputs"]["type"], "moss_image")
+        self.assertEqual(g["7"]["class_type"], "EmptyFlux2LatentImage")
+        self.assertEqual((g["7"]["inputs"]["width"], g["7"]["inputs"]["height"]), (1280, 720))
+        self.assertEqual(g["8"]["inputs"]["sampler_name"], "er_sde")
+
+        def fake_obj(base, path, data=None, timeout=8, raw=False):
+            if "UNETLoader" in path:
+                return {"UNETLoader": {"input": {"required": {"unet_name": [["other.safetensors", "moss_image_fp8.safetensors"]]}}}}
+            if "CLIPLoader" in path:
+                return {"CLIPLoader": {"input": {"required": {"clip_name": [["qwen3.5_9b_fp8.safetensors"]]}}}}
+            if "VAELoader" in path:
+                return {"VAELoader": {"input": {"required": {"vae_name": [["flux2-vae.safetensors"]]}}}}
+            return {}
+
+        with mock.patch.object(comfy, "_req", side_effect=fake_obj):
+            det = comfy.guess_moss_models("http://127.0.0.1:8188")
+        self.assertEqual(det["unet_name"], "moss_image_fp8.safetensors")
+        self.assertEqual(det["clip_name"], "qwen3.5_9b_fp8.safetensors")
+        self.assertEqual(det["vae_name"], "flux2-vae.safetensors")
+
 
 class TestProjectLifecycle(unittest.TestCase):
     def test_cand_id_validation(self):
@@ -372,6 +401,31 @@ class TestProjectLifecycle(unittest.TestCase):
             trash_hits = list((Path(tmp) / ".trash").glob(f"{sid}_*"))
             self.assertEqual(len(trash_hits), 1)
             self.assertTrue((trash_hits[0] / "song.json").is_file())
+
+    def test_moss_cover_lifecycle_and_zip_embedding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = {"library": tmp}
+            song = project.create_song("專輯封面測試", cfg=cfg)
+            sid = song["meta"]["id"]
+            c_master = project.add_candidate(sid, b"FAKE_FLAC", ".flac", {"engine": "yue2", "seed": 1, "is_draft": False}, cfg=cfg)
+            project.adopt_candidate(sid, c_master["id"], cfg=cfg)
+
+            cov1 = project.add_cover(sid, b"\x89PNG\r\n\x1a\nFAKE1", ".png", {"engine": "moss", "aspect": "1:1", "seed": 11}, cfg=cfg)
+            cov2 = project.add_cover(sid, b"\x89PNG\r\n\x1a\nFAKE2", ".png", {"engine": "moss", "aspect": "1:1", "seed": 22}, cfg=cfg)
+            project.adopt_cover(sid, cov1["id"], cfg=cfg)
+            # 正式封面不可刪除
+            with self.assertRaises(ValueError):
+                project.delete_cover(sid, cov1["id"], cfg=cfg)
+            # 非正式封面可移入回收桶
+            self.assertTrue(project.delete_cover(sid, cov2["id"], cfg=cfg))
+            # 作品櫃 list_songs 顯示 has_cover=True，且匯出 ZIP 內含 cover.png
+            listed = project.list_songs(cfg=cfg)
+            self.assertTrue(listed[0]["has_cover"])
+            zip_bytes, _, _ = project.export_song_zip(sid, audio_format="flac", cfg=cfg)
+            with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+                cov_names = [n for n in zf.namelist() if n.endswith("_cover.png")]
+                self.assertEqual(len(cov_names), 1)
+                self.assertEqual(zf.read(cov_names[0]), b"\x89PNG\r\n\x1a\nFAKE1")
 
 
 class TestStylesAndReferences(unittest.TestCase):

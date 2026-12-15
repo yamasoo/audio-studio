@@ -261,3 +261,22 @@ label.f > span:first-child { font-weight: 600; color: var(--fg); }
   .as-wf-ctrl { flex-wrap: wrap; }
   .as-wf-hover { display: none; }
 }
+
+/* MOSS-Image 專輯封面工坊 & 作品櫃專輯牆 */
+.as-shelf-card-body { display: flex; gap: 12px; align-items: flex-start; }
+.as-shelf-cover {
+  width: 74px; height: 74px; border-radius: 10px; object-fit: cover; flex-shrink: 0;
+  border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+.as-shelf-disc {
+  width: 74px; height: 74px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 26px;
+  border: 1px dashed var(--border); background: var(--bg-soft); color: var(--muted);
+}
+.as-cover-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.as-cover-card {
+  border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+  background: var(--panel); display: flex; flex-direction: column; gap: 8px;
+}
+.as-cover-card.adopted { border-color: var(--ok, #10b981); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok, #10b981) 20%, transparent); }
+.as-cover-img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; display: block; background: var(--bg-soft); }

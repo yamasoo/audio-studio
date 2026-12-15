@@ -194,16 +194,28 @@
     const cards = songs.length
       ? h("div", { class: "as-grid" }, songs.map((s) => {
           const stLabel = AS.STAGE_LABEL[s.stage] || s.stage || "① 創意簡報";
+          const coverThumb = s.has_cover
+            ? h("img", {
+                class: "as-shelf-cover",
+                src: `/api/songs/${encodeURIComponent(s.id)}/final/cover?v=${encodeURIComponent(s.updated_at || "")}`,
+                alt: `${s.title || s.id} 專輯封面`,
+              })
+            : h("div", { class: "as-shelf-disc", "aria-hidden": "true" }, "🎵");
           return h("div", { class: "as-card" }, [
-            h("div", { class: "as-row" }, [
-              h("div", { class: "as-card-title as-grow" }, s.title || s.id),
-              h("span", { class: "badge " + (s.has_final ? "b-ok" : "") }, stLabel),
-            ]),
-            h("div", { class: "muted small" }, s.summary || "尚未產出音樂總監提案"),
-            h("div", { class: "as-row small muted" }, [
-              h("span", {}, "語言：" + (s.lang || "zh-TW")),
-              h("span", {}, "· 引擎：" + String(s.engine || "yue2").toUpperCase()),
-              h("span", {}, "· 候選：" + (s.candidate_count || 0) + " 版"),
+            h("div", { class: "as-shelf-card-body" }, [
+              coverThumb,
+              h("div", { class: "as-grow", style: "min-width:0" }, [
+                h("div", { class: "as-row" }, [
+                  h("div", { class: "as-card-title as-grow as-ellip" }, s.title || s.id),
+                  h("span", { class: "badge " + (s.has_final ? "b-ok" : "") }, stLabel),
+                ]),
+                h("div", { class: "muted small", style: "margin-top:4px" }, s.summary || "尚未產出音樂總監提案"),
+                h("div", { class: "as-row small muted", style: "margin-top:6px" }, [
+                  h("span", {}, "語言：" + (s.lang || "zh-TW")),
+                  h("span", {}, "· 引擎：" + String(s.engine || "yue2").toUpperCase()),
+                  h("span", {}, "· 候選：" + (s.candidate_count || 0) + " 版"),
+                ]),
+              ]),
             ]),
             h("div", { class: "as-row as-mt" }, [
               h("a", { class: "btn btn-sm btn-primary", href: "#/song/" + encodeURIComponent(s.id) }, "開啟工作台"),
