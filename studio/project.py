@@ -196,6 +196,8 @@ def load_song(song_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]
     abc = (sdir / "score.abc").read_text(encoding="utf-8") if (sdir / "score.abc").is_file() else ""
     audit = _read_json(sdir / "audit.json", None)
     history = _read_json(sdir / "feedback_history.json", [])
+    tdir = sdir / ".studio" / "trash"
+    trashed_cnt = len(list(tdir.glob("cand_*.json"))) if tdir.is_dir() else 0
     return {
         "meta": {**meta, "id": song_id},
         "brief": brief.strip(),
@@ -204,6 +206,7 @@ def load_song(song_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]
         "abc": abc.strip(),
         "audit": audit,
         "candidates": list_candidates(sdir),
+        "trashed_candidates_count": trashed_cnt,
         "feedback_history": history,
     }
 
@@ -557,3 +560,125 @@ def delete_song(song_id: str, cfg: dict[str, Any] | None = None) -> None:
         stamp = time.strftime("%Y%m%d_%H%M%S")
         dst = trash_root / f"{sdir.name}_{stamp}"
         shutil.move(str(sdir), str(dst))
+
+
+def _safe_trash_song_dir(trash_id: str, cfg: dict[str, Any] | None = None) -> Path:
+    tid = (trash_id or "").strip()
+    if not tid or "/" in tid or "\\" in tid or ".." in tid or tid in (".", ".."):
+        raise ValueError("無效的回收桶項目 ID")
+    troot = (library_dir(cfg) / ".trash").resolve()
+    p = (troot / tid).resolve()
+    try:
+        p.relative_to(troot)
+    except ValueError:
+        raise ValueError("非法的回收桶路徑")
+    return p
+
+
+def list_trashed_songs(cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """列出 <library>/.trash/ 中可還原的軟刪除歌曲。"""
+    troot = library_dir(cfg) / ".trash"
+    if not troot.is_dir():
+        return []
+    out: list[dict[str, Any]] = []
+    for p in troot.iterdir():
+        if not p.is_dir():
+            continue
+        meta = _read_json(p / "song.json")
+        if not isinstance(meta, dict):
+            continue
+        try:
+            mtime = p.stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        out.append({
+            "trash_id": p.name,
+            "song_id": meta.get("id") or p.name,
+            "title": meta.get("title") or p.name,
+            "stage": meta.get("stage") or "brief",
+            "candidate_count": len(list_candidates(p)),
+            "deleted_at": time.strftime("%Y-%m-%d %H:%M", time.localtime(mtime)) if mtime else "",
+            "_mtime": mtime,
+        })
+    out.sort(key=lambda x: x.get("_mtime", 0.0), reverse=True)
+    for item in out:
+        item.pop("_mtime", None)
+    return out
+
+
+def restore_trashed_song(trash_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """從 <library>/.trash/ 還原歌曲專案；若同名目錄已存在，自動加上後綴避免覆蓋。"""
+    src = _safe_trash_song_dir(trash_id, cfg)
+    if not src.is_dir() or not (src / "song.json").is_file():
+        raise FileNotFoundError("找不到指定的回收桶歌曲")
+    meta = _read_json(src / "song.json") or {}
+    base_id = str(meta.get("id") or re.sub(r"_\d{8}_\d{6}$", "", src.name)).strip()
+    if not base_id or "/" in base_id or "\\" in base_id or ".." in base_id:
+        base_id = f"restored_{time.strftime('%Y%m%d_%H%M%S')}"
+    root = library_dir(cfg)
+    target_id = base_id
+    if (root / target_id).exists():
+        target_id = f"{base_id}_r{int(time.time()) % 10000}"
+    dst = root / target_id
+    shutil.move(str(src), str(dst))
+    if meta.get("id") != target_id:
+        meta["id"] = target_id
+        meta["updated_at"] = now_iso()
+        config.write_atomic(dst / "song.json", json.dumps(meta, ensure_ascii=False, indent=2) + "\n")
+    return load_song(target_id, cfg)
+
+
+def purge_trashed_song(trash_id: str, cfg: dict[str, Any] | None = None) -> bool:
+    """永久刪除回收桶中的單一歌曲。"""
+    src = _safe_trash_song_dir(trash_id, cfg)
+    if not src.is_dir():
+        return False
+    shutil.rmtree(src, ignore_errors=True)
+    return not src.exists()
+
+
+def list_trashed_candidates(song_id: str, cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """列出單曲 .studio/trash/ 內可還原的候選音檔。"""
+    sdir = _require_song_dir(song_id, cfg)
+    tdir = sdir / ".studio" / "trash"
+    if not tdir.is_dir():
+        return []
+    items: list[dict[str, Any]] = []
+    for p in tdir.glob("cand_*.json"):
+        info = _read_json(p)
+        if not isinstance(info, dict):
+            continue
+        af = info.get("audio_file") or ""
+        if not af or not (tdir / af).is_file():
+            continue
+        try:
+            mtime = (tdir / af).stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        items.append({
+            **info,
+            "deleted_at": time.strftime("%Y-%m-%d %H:%M", time.localtime(mtime)) if mtime else "",
+            "_mtime": mtime,
+        })
+    items.sort(key=lambda x: x.get("_mtime", 0.0), reverse=True)
+    for it in items:
+        it.pop("_mtime", None)
+    return items
+
+
+def restore_trashed_candidate(song_id: str, cand_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """把 .studio/trash/ 中的候選版本（音檔 + JSON）還原回 candidates/。"""
+    cid = validate_cand_id(cand_id)
+    sdir = _require_song_dir(song_id, cfg)
+    tdir = sdir / ".studio" / "trash"
+    cdir = sdir / "candidates"
+    cdir.mkdir(parents=True, exist_ok=True)
+    files = list(tdir.glob(f"{cid}.*"))
+    if not files:
+        raise FileNotFoundError("回收桶中找不到此候選版本")
+    for p in files:
+        shutil.move(str(p), str(cdir / p.name))
+    info = _read_json(cdir / f"{cid}.json")
+    if not isinstance(info, dict):
+        raise FileNotFoundError("還原後缺少候選詮釋資料")
+    return info

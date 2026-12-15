@@ -666,21 +666,83 @@
       ]);
     }
 
-    // ── 共用：單一候選音檔卡（試聽階段與正式階段各自掛專屬動作按鈕） ──
-    function buildCandCard(c, titleText, audioEls, stepName, extraActionBtn) {
+    // ── 共用：候選回收桶還原視窗（.studio/trash/） ──
+    async function openCandidateTrashModal(stepName) {
+      let items = [];
+      try {
+        const res = await FE.api(`/api/songs/${encodeURIComponent(songId)}/trash/candidates`);
+        items = res.items || [];
+      } catch (err) {
+        AS.fail(err);
+        return;
+      }
+      const listHost = h("div", {});
+      function paint(close) {
+        if (!items.length) {
+          listHost.replaceChildren(h("div", { class: "muted" }, "候選回收桶目前是空的。"));
+          return;
+        }
+        listHost.replaceChildren(
+          ...items.map((it) =>
+            h("div", { class: "as-issue info as-row" }, [
+              h("div", { class: "as-grow" }, [
+                h("strong", {}, `${it.is_draft ? "⚡ 試聽稿" : "正式母帶"} · ${String(it.engine || "yue2").toUpperCase()}`),
+                h("div", { class: "small muted" }, `Seed ${it.seed || "-"} · ${it.bpm || ""} BPM · ${it.key || ""} · 移入時間 ${it.deleted_at || ""}`),
+              ]),
+              h("button", {
+                class: "btn btn-sm btn-primary",
+                type: "button",
+                onclick: async () => {
+                  try {
+                    await FE.api(`/api/songs/${encodeURIComponent(songId)}/trash/candidates/${encodeURIComponent(it.id)}/restore`, { method: "POST" });
+                    AS.toast("已從回收桶還原候選版本！", "ok");
+                    close();
+                    reload(stepName);
+                  } catch (err) { AS.fail(err); }
+                },
+              }, "♻️ 還原"),
+            ])
+          )
+        );
+      }
+      FE.modal({
+        title: "候選版本回收桶（保留 7 天）",
+        wide: true,
+        body: listHost,
+        foot: (close) => {
+          paint(close);
+          return [h("button", { class: "btn", type: "button", onclick: () => close() }, "關閉")];
+        },
+      });
+    }
+
+    // ── 共用：單一候選音檔卡（試聽階段與正式階段各自掛專屬動作按鈕，支援波形拖曳與時間點標記） ──
+    function buildCandCard(c, titleText, audioEls, stepName, extraActionBtn, onPinTime) {
       const isAdopted = meta.adopted_candidate === c.id;
       const isLocked = meta.locked_draft_id === c.id;
       const noteIn = h("input", { type: "text", value: c.note || "", placeholder: "記一下聽感，例如：副歌最炸", class: "as-grow" });
       const rateSel = h("select", { style: "width:96px" }, [0, 1, 2, 3, 4, 5].map((r) =>
         h("option", { value: String(r), selected: Number(c.rating || 0) === r }, r === 0 ? "未評分" : "★".repeat(r))
       ));
-      const audioEl = h("audio", {
-        controls: true,
-        preload: "metadata",
-        src: `/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(c.id)}/audio`,
-        onplay: () => { Object.entries(audioEls).forEach(([k, el]) => { if (k !== c.id) el.pause(); }); },
-      });
-      audioEls[c.id] = audioEl;
+      const audioSrc = `/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(c.id)}/audio`;
+      let playerNode;
+      if (window.ASWaveform && typeof window.ASWaveform.create === "function") {
+        const wf = window.ASWaveform.create(audioSrc, {
+          onPlay: () => { Object.entries(audioEls).forEach(([k, el]) => { if (k !== c.id) el.pause(); }); },
+          onPinTime: typeof onPinTime === "function" ? onPinTime : null,
+        });
+        audioEls[c.id] = wf.audio;
+        playerNode = wf.root;
+      } else {
+        const audioEl = h("audio", {
+          controls: true,
+          preload: "metadata",
+          src: audioSrc,
+          onplay: () => { Object.entries(audioEls).forEach(([k, el]) => { if (k !== c.id) el.pause(); }); },
+        });
+        audioEls[c.id] = audioEl;
+        playerNode = audioEl;
+      }
 
       return h("div", { class: "as-cand" + (isAdopted || isLocked ? " adopted" : "") }, [
         h("div", { class: "as-row" }, [
@@ -702,14 +764,14 @@
                   if (!confirm(`確定將「${titleText}」移至回收桶？`)) return;
                   try {
                     await FE.api(`/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(c.id)}`, { method: "DELETE" });
-                    AS.toast("已移至回收桶", "ok");
+                    AS.toast("已移至回收桶（可隨時還原）", "ok");
                     reload(stepName);
                   } catch (err) { AS.fail(err); }
                 },
               }, "🗑 刪除")
             : null,
         ]),
-        audioEl,
+        playerNode,
         h("div", { class: "as-row" }, [
           rateSel,
           noteIn,
@@ -749,6 +811,13 @@
       }
       const roundNums = Array.from(roundMap.keys()).sort((a, b) => b - a);
       const audioEls = {};
+      const fbInput = h("input", { type: "text", class: "as-grow", placeholder: "也可自由補充一句人話，例如：1:20 副歌那段太吵、老太婆罵人再兇一點…" });
+      const pinTimestamp = (ts) => {
+        const cur = fbInput.value.trim();
+        fbInput.value = (cur ? cur + " " : "") + `[${ts}] `;
+        fbInput.focus();
+        AS.toast(`已標記時間點 [${ts}] 到下方微調意見欄`, "ok");
+      };
 
       const roundNodes = roundNums.length
         ? roundNums.map((rno, rIdx) => {
@@ -770,7 +839,8 @@
                     reload("render");
                   } catch (err) { AS.fail(err); }
                 },
-              }, "🚀 鎖定這版 → 進 ⑤ 正式錄製")
+              }, "🚀 鎖定這版 → 進 ⑤ 正式錄製"),
+              pinTimestamp
             ));
 
             if (isLatest) {
@@ -798,7 +868,6 @@
       const fbCardsHost = h("div", { class: "as-chips" });
       const aiCardsHost = h("div", { class: "as-chips" });
       const selSummaryHost = h("div", { class: "as-row small muted as-mt" });
-      const fbInput = h("input", { type: "text", class: "as-grow", placeholder: "也可自由補充一句人話，例如：1:20 副歌那段太吵、老太婆罵人再兇一點…" });
 
       function paintSelSummary() {
         const total = selPresets.size + selCustom.size;
@@ -899,6 +968,9 @@
               },
             }, `⚡ 產出 Round ${nextRound} 試聽稿`),
             h("span", { class: "as-grow" }),
+            Number(songData.trashed_candidates_count || 0) > 0
+              ? h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => openCandidateTrashModal("draft") }, `♻️ 候選回收桶（${songData.trashed_candidates_count}）`)
+              : null,
             h("button", {
               class: "btn btn-sm", type: "button",
               onclick: async () => {
@@ -961,7 +1033,9 @@
 
       const lockedBox = lockedDraft
         ? FE.section("🎯 已鎖定的試聽參考稿（從步驟 ④ 推進）", { color: "ok", sub: `Round ${lockedDraft.round || 1} · ${lockedDraft.bpm} BPM · ${lockedDraft.key}` }, [
-            h("audio", { controls: true, preload: "metadata", style: "width:100%;margin-bottom:8px", src: `/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(lockedDraft.id)}/audio` }),
+            (window.ASWaveform && typeof window.ASWaveform.create === "function"
+              ? window.ASWaveform.create(`/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(lockedDraft.id)}/audio`).root
+              : h("audio", { controls: true, preload: "metadata", style: "width:100%;margin-bottom:8px", src: `/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(lockedDraft.id)}/audio` })),
             h("div", { class: "as-row" }, [
               h("button", {
                 class: "btn btn-primary", type: "button",
@@ -1009,8 +1083,15 @@
                   },
                 }, `🧹 清理舊版進回收桶（${prunableCount}）`)
               : null,
+            Number(songData.trashed_candidates_count || 0) > 0
+              ? h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => openCandidateTrashModal("render") }, `♻️ 候選回收桶（${songData.trashed_candidates_count}）`)
+              : null,
           ])
-        : null;
+        : (Number(songData.trashed_candidates_count || 0) > 0
+            ? h("div", { class: "as-row as-mb" }, [
+                h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => openCandidateTrashModal("render") }, `♻️ 候選回收桶（${songData.trashed_candidates_count}）`),
+              ])
+            : null);
 
       const masterCards = masters.length
         ? masters.map((c, idx) => {
@@ -1041,6 +1122,9 @@
           h("div", { class: "as-row" }, [
             engSel, cntSel, abcModeSel,
             h("span", { class: "as-grow" }),
+            Number(songData.trashed_candidates_count || 0) > 0
+              ? h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => openCandidateTrashModal("draft") }, `♻️ 候選回收桶（${songData.trashed_candidates_count}）`)
+              : null,
             h("button", {
               class: "btn btn-sm", type: "button",
               onclick: async () => {

@@ -993,3 +993,46 @@ def api_final_audio(song_id: str):
                 headers={"Accept-Ranges": "bytes"},
             )
     raise HTTPException(404, "尚未採用定稿")
+
+
+# ---------------------------------------------------------------------------
+# P2：回收桶管理（歌曲與候選版本還原／永久清理）
+# ---------------------------------------------------------------------------
+@router.get("/trash/songs")
+def api_list_trashed_songs():
+    return {"items": project.list_trashed_songs()}
+
+
+@router.post("/trash/songs/{trash_id}/restore")
+def api_restore_trashed_song(trash_id: str):
+    try:
+        song = project.restore_trashed_song(trash_id)
+        return {"song": song}
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(404, str(e))
+
+
+@router.delete("/trash/songs/{trash_id}")
+def api_purge_trashed_song(trash_id: str):
+    try:
+        ok = project.purge_trashed_song(trash_id)
+        return {"ok": ok}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/songs/{song_id}/trash/candidates")
+def api_list_trashed_candidates(song_id: str):
+    try:
+        return {"items": project.list_trashed_candidates(song_id)}
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/songs/{song_id}/trash/candidates/{cand_id}/restore")
+def api_restore_trashed_candidate(song_id: str, cand_id: str):
+    try:
+        cand = project.restore_trashed_candidate(song_id, cand_id)
+        return {"candidate": cand}
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(404, str(e))

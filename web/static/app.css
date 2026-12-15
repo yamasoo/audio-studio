@@ -208,3 +208,24 @@
 @media (max-width: 720px) { .as-grid2, .as-grid3 { grid-template-columns: 1fr; } }
 .as-pick-card:focus-visible, .as-ref-row:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
 .btn.primary { background: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); color: var(--on-accent, #fff); }
+
+/* P2：Canvas 音檔波形播放器 */
+.as-wf-box { margin: 8px 0; }
+.as-wf-ctrl {
+  display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+  padding: 6px 10px; border-radius: 10px;
+  border: 1px solid var(--border, rgba(127,127,127,0.22));
+  background: var(--bg-elev, var(--bg-soft, rgba(127,127,127,0.06)));
+}
+.as-wf-play { min-width: 34px; text-align: center; font-weight: 700; }
+.as-wf-canvas {
+  flex: 1 1 auto; min-width: 120px; width: 100%; height: 48px;
+  cursor: pointer; display: block; border-radius: 6px;
+}
+.as-wf-canvas:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; }
+.as-wf-time { white-space: nowrap; min-width: 82px; text-align: right; }
+.as-wf-hover { white-space: nowrap; min-width: 48px; color: var(--accent, #3b82f6); }
+@media (max-width: 680px) {
+  .as-wf-ctrl { flex-wrap: wrap; }
+  .as-wf-hover { display: none; }
+}
