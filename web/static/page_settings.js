@@ -232,17 +232,21 @@
               class: "btn btn-sm",
               type: "button",
               onclick: async () => {
-                const st = await FE.api("/api/basalt/status");
-                paintBasalt(st);
+                try {
+                  const st = await FE.api("/api/basalt/status");
+                  paintBasalt(st);
+                } catch (err) { AS.fail(err); }
               },
             }, "重新偵測"),
             h("button", {
               class: "btn btn-sm",
               type: "button",
               onclick: async () => {
-                const st = await FE.api("/api/basalt/stop", { method: "POST" });
-                paintBasalt(st);
-                AS.toast(st.alive ? "連接埠上的程序是外部開的，請手動關閉" : "已停止 Basalt 並釋放 VRAM", st.alive ? "warn" : "ok");
+                try {
+                  const st = await FE.api("/api/basalt/stop", { method: "POST" });
+                  paintBasalt(st);
+                  AS.toast(st.alive ? "連接埠上的程序是外部開的，請手動關閉" : "已停止 Basalt 並釋放 VRAM", st.alive ? "warn" : "ok");
+                } catch (err) { AS.fail(err); }
               },
             }, "⏹ 停止 AS 開啟的 Basalt（釋放 VRAM）"),
           ]),

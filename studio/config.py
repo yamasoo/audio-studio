@@ -245,9 +245,9 @@ ALLOWED_PROVIDER_HOSTS = frozenset({
     "api.x.ai",
 })
 
-# SEC-01 修正：不可透過 Web API 修改的本機執行檔與啟動指令欄位
+# SEC-01 修正：不可透過 Web API 修改的本機執行檔、工作目錄與監聽位址欄位
 _LOCKED_COMFY_FIELDS = ("launch_cmd", "python", "launch_args", "dir")
-_LOCKED_BASALT_FIELDS = ("bin", "args", "dir")
+_LOCKED_BASALT_FIELDS = ("bin", "args", "dir", "workdir", "host", "port")
 
 
 def is_allowed_key_env(env_name: str) -> bool:
@@ -305,6 +305,14 @@ def sanitize_config_update(body: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"不允許修改未授權的設定欄位：{', '.join(unknown)}")
     current = load()
     cleaned = dict(body)
+    if "library" in cleaned:
+        lib_str = str(cleaned.get("library") or "").strip()
+        if not lib_str or ".." in Path(lib_str).parts:
+            raise ValueError("無效的 library 作品庫路徑")
+        low_lib = lib_str.replace("/", "\\").lower()
+        if low_lib.startswith(("c:\\windows", "c:\\program files", "/etc", "/usr", "/bin")):
+            raise ValueError("禁止將作品庫路徑指向系統目錄")
+        cleaned["library"] = lib_str
     if "providers" in cleaned:
         if not isinstance(cleaned["providers"], list):
             raise ValueError("providers 必須為陣列")

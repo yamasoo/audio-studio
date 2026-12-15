@@ -35,6 +35,10 @@ class TestE2ESmoke(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.headers.get("x-content-type-options"), "nosniff")
         self.assertEqual(r.headers.get("x-frame-options"), "DENY")
+        self.assertIn("frame-ancestors 'none'", r.headers.get("content-security-policy") or "")
+        # SEC-03 回歸測試：/api/comfy/check 拒絕非白名單 SSRF 位址
+        ssrf = self.client.post("/api/comfy/check", json={"url": "http://169.254.169.254/latest"}, headers=self.headers)
+        self.assertEqual(ssrf.status_code, 400)
         assets = re.findall(r'(?:src|href)="(/static/[^"]+|/fekit/[^"]+)"', r.text)
         self.assertGreaterEqual(len(assets), 10)
         self.assertIn("/static/waveform_player.js", assets)

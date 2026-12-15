@@ -120,7 +120,8 @@ def api_comfy_check(body: dict[str, Any] | None = None):
     cfg = config.load()
     url = (body or {}).get("url") or (cfg.get("comfy") or {}).get("url") or "http://127.0.0.1:8188"
     try:
-        return comfy.check_connection(url)
+        safe_url = config.validate_provider_url(str(url))
+        return comfy.check_connection(safe_url)
     except Exception as e:
         raise HTTPException(400, str(e))
 
@@ -130,7 +131,8 @@ def api_comfy_free(body: dict[str, Any] | None = None):
     cfg = config.load()
     url = (body or {}).get("url") or (cfg.get("comfy") or {}).get("url") or "http://127.0.0.1:8188"
     try:
-        return comfy.free_memory(url)
+        safe_url = config.validate_provider_url(str(url))
+        return comfy.free_memory(safe_url)
     except Exception as e:
         raise HTTPException(400, str(e))
 

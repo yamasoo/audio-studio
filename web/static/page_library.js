@@ -522,20 +522,24 @@
           h("button", {
             class: "btn btn-sm btn-primary", type: "button",
             onclick: async () => {
-              const res = await FE.api("/api/styles/gacha", { method: "POST", body: { mode: "mashup" } });
-              const names = (res.cards || []).map((c) => c.name).join(" × ");
-              gachaResultBox.replaceChildren(h("div", { class: "as-issue info as-row" }, [
-                h("span", { class: "as-grow" }, `🎲 抽卡結果：【${names}】` + (res.mood ? ` ＋ ${res.mood.name}` : "")),
-                h("button", { class: "btn btn-sm btn-primary", type: "button", onclick: () => AS.openCreateModal && AS.openCreateModal({ title: names, style_ids: (res.cards || []).map((c) => c.id), mood_id: (res.mood && res.mood.id) || "" }) }, "用這組開新歌 →"),
-              ]));
+              try {
+                const res = await FE.api("/api/styles/gacha", { method: "POST", body: { mode: "mashup" } });
+                const names = (res.cards || []).map((c) => c.name).join(" × ");
+                gachaResultBox.replaceChildren(h("div", { class: "as-issue info as-row" }, [
+                  h("span", { class: "as-grow" }, `🎲 抽卡結果：【${names}】` + (res.mood ? ` ＋ ${res.mood.name}` : "")),
+                  h("button", { class: "btn btn-sm btn-primary", type: "button", onclick: () => AS.openCreateModal && AS.openCreateModal({ title: names, style_ids: (res.cards || []).map((c) => c.id), mood_id: (res.mood && res.mood.id) || "" }) }, "用這組開新歌 →"),
+                ]));
+              } catch (err) { AS.fail(err); }
             },
           }, "🎲 混搭抽卡試手氣"),
           h("button", {
             class: "btn btn-sm", type: "button",
             onclick: async () => {
-              const r = await FE.api("/api/styles/reimport", { method: "POST" });
-              AS.toast(`已同步 ComfyUI 詞庫（${r.count} 張）`, "ok");
-              AS.renderLibrary(view);
+              try {
+                const r = await FE.api("/api/styles/reimport", { method: "POST" });
+                AS.toast(`已同步 ComfyUI 詞庫（${r.count} 張）`, "ok");
+                AS.renderLibrary(view);
+              } catch (err) { AS.fail(err); }
             },
           }, "🔄 同步 ComfyUI 詞庫"),
         ]),

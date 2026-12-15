@@ -110,6 +110,10 @@ class TestTheoryAndProviders(unittest.TestCase):
         with self.assertRaises(ValueError):
             config.sanitize_config_update({"basalt": {"bin": "C:/tmp/evil.exe", "args": "--x"}})
         with self.assertRaises(ValueError):
+            config.sanitize_config_update({"basalt": {"workdir": "C:/tmp/evil", "host": "0.0.0.0"}})
+        with self.assertRaises(ValueError):
+            config.sanitize_config_update({"library": "C:/Windows/System32"})
+        with self.assertRaises(ValueError):
             config.sanitize_config_update({"comfy": {"launch_cmd": "C:/tmp/evil.bat"}})
         with self.assertRaises(ValueError):
             config.validate_launch_cmd("cmd.exe /c calc.exe")
