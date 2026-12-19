@@ -722,6 +722,216 @@ def export_song_zip(
     return buf.getvalue(), f"{safe_title}_{out_ext}.zip", export_meta
 
 
+def _resolve_export_audio(
+    sdir: Path,
+    song: dict[str, Any],
+    cand_id: str = "",
+    allow_draft: bool = False,
+) -> tuple[Path, dict[str, Any], str]:
+    """共用匯出音檔定位邏輯：指定候選 → 定稿母帶 → 最新正式母帶 → (allow_draft)最新試聽稿。"""
+    if cand_id:
+        cid = validate_cand_id(cand_id)
+        for ext in ("flac", "wav", "mp3", "ogg", "opus"):
+            p = sdir / "candidates" / f"{cid}.{ext}"
+            if p.is_file():
+                return p, (_read_json(sdir / "candidates" / f"{cid}.json") or {}), f"candidate:{cid}"
+        raise FileNotFoundError(f"找不到指定的候選版本：{cid}")
+
+    for ext in ("flac", "wav", "mp3", "ogg", "opus"):
+        p = sdir / "final" / f"master.{ext}"
+        if p.is_file():
+            return p, (_read_json(sdir / "final" / "master.json") or {}), "final"
+
+    cands = song.get("candidates") or []
+    masters = [c for c in cands if not c.get("is_draft")]
+    pick = masters[0] if masters else (cands[0] if (allow_draft and cands) else None)
+    if pick:
+        p = sdir / "candidates" / pick["audio_file"]
+        if p.is_file():
+            prefix = "latest_master" if not pick.get("is_draft") else "latest_draft"
+            return p, pick, f"{prefix}:{pick.get('id', '')}"
+    elif cands and not allow_draft:
+        raise FileNotFoundError("目前僅有試聽草稿，尚未產出正式母帶；若確定要匯出試聽稿，請勾選／加上 allow_draft=true。")
+    raise FileNotFoundError("這首歌還沒有任何渲染好的音檔可匯出。")
+
+
+def build_youtube_metadata(
+    song_id: str,
+    cand_id: str = "",
+    allow_draft: bool = False,
+    cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """自動組合 YouTube / YouTube Music 上架用標題、含歌詞說明欄與推薦標籤。"""
+    sdir = safe_song_dir(song_id, cfg)
+    song = load_song(song_id, cfg)
+    meta = song["meta"]
+    raw_title = (meta.get("title") or song_id).strip()
+
+    snap: dict[str, Any] = {}
+    source_kind = "none"
+    try:
+        _, snap, source_kind = _resolve_export_audio(sdir, song, cand_id=cand_id, allow_draft=allow_draft)
+    except FileNotFoundError:
+        pass
+
+    active = (song.get("spec") or {}).get("active") or {}
+    th = active.get("theory") or {}
+    snap_lyrics = (
+        snap.get("lyrics_snapshot")
+        if isinstance(snap.get("lyrics_snapshot"), str) and snap.get("lyrics_snapshot").strip()
+        else song.get("lyrics", "")
+    ) or ""
+    snap_style = str(snap.get("style_prompt") or active.get("style_prompt") or "").strip()
+    snap_bpm = snap.get("bpm") or th.get("bpm") or ""
+    snap_key = snap.get("key") or th.get("key") or ""
+    pitch = str(active.get("pitch_summary") or "").strip()
+
+    yt_title = f"{raw_title}｜原創音樂 (Official Audio)"
+    desc_lines: list[str] = [f"🎵 {raw_title}"]
+    if pitch:
+        desc_lines.append("")
+        desc_lines.append(pitch)
+
+    spec_parts = []
+    if snap_bpm:
+        spec_parts.append(f"BPM: {snap_bpm}")
+    if snap_key:
+        spec_parts.append(f"Key: {snap_key}")
+    if meta.get("lang"):
+        spec_parts.append(f"Language: {meta['lang']}")
+    if spec_parts:
+        desc_lines.append("")
+        desc_lines.append(" | ".join(spec_parts))
+
+    if snap_lyrics.strip():
+        desc_lines.append("")
+        desc_lines.append("【歌詞 Lyrics】")
+        desc_lines.append(snap_lyrics.strip())
+
+    desc_lines.extend([
+        "",
+        "────────────────────",
+        "本作品由創作者發想企劃與詞曲微調，搭配 Audio Studio 本機 AI 音樂工作台製作。",
+        "#原創音樂 #AIMusic #OriginalSong #AudioStudio",
+    ])
+
+    tag_list = [raw_title, "原創音樂", "AI音樂", "AI Music", "Original Song", "Audio Studio"]
+    for tok in re.split(r"[,，;/|]+", snap_style):
+        t = tok.strip()
+        if 2 <= len(t) <= 28 and t not in tag_list:
+            tag_list.append(t)
+        if len(tag_list) >= 14:
+            break
+
+    cover_path = get_final_cover_path(sdir)
+    if cover_path is None:
+        covers = song.get("covers") or []
+        if covers:
+            cand_cov = sdir / "covers" / covers[0].get("image_file", "")
+            if cand_cov.is_file():
+                cover_path = cand_cov
+
+    return {
+        "title": yt_title,
+        "description": "\n".join(desc_lines),
+        "tags": ", ".join(tag_list),
+        "source": source_kind,
+        "has_cover": cover_path is not None,
+        "has_ffmpeg": bool(shutil.which("ffmpeg")),
+        "category_tip": "上傳時在 YouTube Studio 將類別設為「音樂 (Music)」，影片就會自動收錄進 YouTube Music 搜尋結果。",
+    }
+
+
+def export_youtube_mp4(
+    song_id: str,
+    cand_id: str = "",
+    allow_draft: bool = False,
+    aspect: str = "16:9",
+    cfg: dict[str, Any] | None = None,
+) -> tuple[bytes, str, dict[str, str]]:
+    """使用本機 ffmpeg 將正式母帶與正式封面合成 YouTube 1080p MP4（16:9 橫式或 9:16 Shorts 直式）。"""
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin:
+        raise RuntimeError("找不到 ffmpeg，無法合成 YouTube MP4 影片（請先安裝 ffmpeg 並加入系統 PATH）。")
+
+    sdir = safe_song_dir(song_id, cfg)
+    song = load_song(song_id, cfg)
+    meta = song["meta"]
+    safe_title = _SAFE_SLUG_RE.sub("_", meta.get("title") or song_id).strip("_")[:40] or "song"
+    src_audio, _, source_kind = _resolve_export_audio(sdir, song, cand_id=cand_id, allow_draft=allow_draft)
+
+    use_vertical = str(aspect or "16:9").strip() == "9:16"
+    w, h = (1080, 1920) if use_vertical else (1920, 1080)
+    aspect_tag = "shorts_9x16" if use_vertical else "1080p"
+
+    cover_path = get_final_cover_path(sdir)
+    if cover_path is None:
+        covers = song.get("covers") or []
+        if covers:
+            cand_cov = sdir / "covers" / covers[0].get("image_file", "")
+            if cand_cov.is_file():
+                cover_path = cand_cov
+
+    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tf:
+        tmp_mp4 = tf.name
+
+    try:
+        creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        if cover_path is not None and cover_path.is_file():
+            # 高斯模糊滿版底圖 + 居中銳利封面，無論 1:1 / 16:9 / 9:16 封面皆無黑邊
+            vf = (
+                f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,"
+                f"crop={w}:{h},boxblur=25:5,eq=brightness=-0.12[bg];"
+                f"[0:v]scale={w}:{h}:force_original_aspect_ratio=decrease[fg];"
+                f"[bg][fg]overlay=(W-w)/2:(H-h)/2,format=yuv420p[vout]"
+            )
+            cmd = [
+                ffmpeg_bin, "-y", "-v", "error",
+                "-loop", "1", "-framerate", "2", "-i", str(cover_path),
+                "-i", str(src_audio),
+                "-filter_complex", vf,
+                "-map", "[vout]", "-map", "1:a",
+                "-c:v", "libx264", "-tune", "stillimage", "-crf", "20", "-r", "2",
+                "-c:a", "aac", "-b:a", "320k", "-ar", "48000",
+                "-shortest", "-movflags", "+faststart",
+                tmp_mp4,
+            ]
+        else:
+            cmd = [
+                ffmpeg_bin, "-y", "-v", "error",
+                "-f", "lavfi", "-i", f"color=c=#141824:s={w}x{h}:r=2",
+                "-i", str(src_audio),
+                "-map", "0:v", "-map", "1:a",
+                "-c:v", "libx264", "-tune", "stillimage", "-pix_fmt", "yuv420p", "-crf", "20", "-r", "2",
+                "-c:a", "aac", "-b:a", "320k", "-ar", "48000",
+                "-shortest", "-movflags", "+faststart",
+                tmp_mp4,
+            ]
+
+        proc = subprocess.run(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=180,
+            creationflags=creationflags,
+        )
+        if proc.returncode != 0 or not Path(tmp_mp4).is_file():
+            err = proc.stderr.decode("utf-8", "replace")[:260]
+            raise RuntimeError(f"ffmpeg 合成 YouTube MP4 失敗：{err}")
+        mp4_bytes = Path(tmp_mp4).read_bytes()
+    finally:
+        try:
+            os.unlink(tmp_mp4)
+        except OSError:
+            pass
+
+    return mp4_bytes, f"{safe_title}_youtube_{aspect_tag}.mp4", {
+        "source": source_kind,
+        "aspect": "9:16" if use_vertical else "16:9",
+        "has_cover": "1" if cover_path is not None else "0",
+    }
+
+
 def adopt_candidate(song_id: str, cand_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """採用定稿：把候選音檔與當時的詞曲快照複製到 final/（並清理不同副檔名的舊 master.* 防殘留 MD-06）。"""
     cid = validate_cand_id(cand_id)

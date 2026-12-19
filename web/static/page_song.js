@@ -1269,6 +1269,118 @@
         }
       }
 
+      async function openYouTubeExportModal() {
+        let ytData;
+        try {
+          ytData = await FE.api(`/api/songs/${encodeURIComponent(songId)}/youtube/metadata?allow_draft=${onlyDraftExport ? "true" : "false"}`);
+        } catch (err) {
+          AS.fail(err);
+          return;
+        }
+        const aspectSel = h("select", { style: "max-width:260px" }, [
+          h("option", { value: "16:9", selected: true }, "16:9 YouTube 完整影片（1920×1080）"),
+          h("option", { value: "9:16" }, "9:16 YouTube Shorts 直式（1080×1920）"),
+        ]);
+        const titleIn = h("input", { type: "text", value: ytData.title || "" });
+        const descArea = h("textarea", { rows: "9", class: "as-mono" }, ytData.description || "");
+        const tagsIn = h("input", { type: "text", value: ytData.tags || "" });
+        const mp4Btn = h("button", {
+          class: "btn btn-primary",
+          type: "button",
+          disabled: !ytData.has_ffmpeg,
+          onclick: async () => {
+            const orig = mp4Btn.textContent;
+            mp4Btn.disabled = true;
+            mp4Btn.textContent = "⏳ 正在用 ffmpeg 合成 1080p MP4…";
+            try {
+              const asp = aspectSel.value;
+              const resp = await fetch(`/api/songs/${encodeURIComponent(songId)}/export/youtube?aspect=${encodeURIComponent(asp)}${draftQuery}`);
+              if (!resp.ok) {
+                let msg = `合成失敗（HTTP ${resp.status}）`;
+                try { const j = await resp.json(); if (j && j.detail) msg = j.detail; } catch (_) {}
+                throw new Error(msg);
+              }
+              const cd = resp.headers.get("Content-Disposition") || "";
+              let fname = `${meta.title || songId}_youtube.mp4`;
+              const mStar = cd.match(/filename\*=UTF-8''([^;]+)/i);
+              const mPlain = cd.match(/filename="?([^";]+)"?/i);
+              if (mStar && mStar[1]) fname = decodeURIComponent(mStar[1]);
+              else if (mPlain && mPlain[1]) fname = mPlain[1];
+              const blob = await resp.blob();
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = fname;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 5000);
+              AS.toast(`已下載 YouTube 影片「${fname}」！可直接拖進 YouTube Studio 上傳`, "ok");
+            } catch (err) {
+              AS.fail(err);
+            } finally {
+              mp4Btn.disabled = !ytData.has_ffmpeg;
+              mp4Btn.textContent = orig;
+            }
+          },
+        }, ytData.has_ffmpeg ? "🎬 合成並下載 YouTube MP4" : "⚠️ 需先安裝 ffmpeg 才能合成 MP4");
+
+        const copyVal = async (val, label) => {
+          try {
+            await navigator.clipboard.writeText(val || "");
+            AS.toast(`已複製${label}到剪貼簿`, "ok");
+          } catch (err) { AS.fail(err); }
+        };
+
+        FE.modal({
+          title: "🎬 YouTube / YouTube Music 上架助手",
+          wide: true,
+          body: h("div", {}, [
+            h("div", { class: "as-issue info as-mb small" }, [
+              h("div", {}, ytData.category_tip || "上傳時將類別設為「音樂 (Music)」，影片就會自動出現在 YouTube Music 搜尋結果。"),
+              h("div", { class: "muted" }, ytData.has_cover
+                ? "✓ 將使用正式封面自動合成「模糊滿版底圖＋居中銳利封面」1080p MP4（320k AAC 高音質）。"
+                : "ℹ️ 目前尚未建立專輯封面，將以深色工作室背景合成 MP4（建議先在下方封面工坊生一張封面效果更好）。"),
+            ]),
+            h("div", { class: "as-row as-mb" }, [
+              aspectSel,
+              mp4Btn,
+              h("a", {
+                class: "btn btn-sm",
+                href: "https://studio.youtube.com/",
+                target: "_blank",
+                rel: "noopener",
+              }, "🚀 開啟 YouTube Studio"),
+            ]),
+            h("label", { class: "f" }, [
+              h("span", { class: "as-row" }, [
+                h("span", {}, "建議影片標題"),
+                h("span", { class: "as-grow" }),
+                h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => copyVal(titleIn.value, "標題") }, "📋 複製標題"),
+              ]),
+              titleIn,
+            ]),
+            h("label", { class: "f" }, [
+              h("span", { class: "as-row" }, [
+                h("span", {}, "建議說明欄（含完整歌詞、曲風規格與標籤）"),
+                h("span", { class: "as-grow" }),
+                h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => copyVal(descArea.value, "說明欄") }, "📋 複製說明欄"),
+              ]),
+              descArea,
+            ]),
+            h("label", { class: "f" }, [
+              h("span", { class: "as-row" }, [
+                h("span", {}, "推薦搜尋標籤（Tags）"),
+                h("span", { class: "as-grow" }),
+                h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => copyVal(tagsIn.value, "標籤") }, "📋 複製標籤"),
+              ]),
+              tagsIn,
+            ]),
+          ]),
+          foot: (close) => [h("button", { class: "btn", type: "button", onclick: () => close() }, "關閉")],
+        });
+      }
+
       const masterToolbar = allCands.length
         ? h("div", { class: "as-mb" }, [
             h("div", { class: "as-row" }, [
@@ -1282,6 +1394,12 @@
                 type: "button",
                 onclick: (e) => downloadExport("flac", e.currentTarget),
               }, `📦 匯出${exportTargetLbl}（無損 FLAC＋快照歌詞）`),
+              h("button", {
+                class: "btn btn-sm",
+                type: "button",
+                title: "一鍵合成 1080p MP4 並自動產生 YouTube 標題、歌詞說明欄與標籤",
+                onclick: openYouTubeExportModal,
+              }, "🎬 YouTube 上架助手（MP4＋文案）"),
               h("span", { class: "as-grow" }),
               prunableCount > 0
                 ? h("button", {

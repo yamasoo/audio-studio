@@ -994,6 +994,39 @@ def api_export_song(song_id: str, format: str = "mp3", cand_id: str = "", allow_
     )
 
 
+@router.get("/songs/{song_id}/youtube/metadata")
+def api_youtube_metadata(song_id: str, cand_id: str = "", allow_draft: bool = False):
+    try:
+        data = project.build_youtube_metadata(song_id, cand_id=cand_id, allow_draft=allow_draft)
+        return {"ok": True, **data}
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(404, str(e))
+
+
+@router.get("/songs/{song_id}/export/youtube")
+def api_export_youtube_mp4(song_id: str, cand_id: str = "", allow_draft: bool = False, aspect: str = "16:9"):
+    import urllib.parse
+    try:
+        mp4_bytes, filename, emeta = project.export_youtube_mp4(
+            song_id, cand_id=cand_id, allow_draft=allow_draft, aspect=aspect
+        )
+    except (FileNotFoundError, ValueError) as e:
+        raise HTTPException(404, str(e))
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    encoded = urllib.parse.quote(filename)
+    return Response(
+        content=mp4_bytes,
+        media_type="video/mp4",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{encoded}",
+            "X-Export-Source": emeta["source"],
+            "X-Export-Aspect": emeta["aspect"],
+            "X-Export-Has-Cover": emeta["has_cover"],
+        },
+    )
+
+
 @router.post("/songs/{song_id}/candidates/{cand_id}/rate")
 def api_rate_candidate(song_id: str, cand_id: str, body: dict[str, Any]):
     try:

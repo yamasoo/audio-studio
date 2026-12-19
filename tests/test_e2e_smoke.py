@@ -203,6 +203,15 @@ class TestE2ESmoke(unittest.TestCase):
                 self.assertEqual(res_cov.status_code, 200)
                 self.assertEqual(res_cov.json()["cover"]["id"], cov["id"])
 
+                # YouTube 上架助手文案產生驗證
+                yt_meta = self.client.get(f"/api/songs/{sid}/youtube/metadata")
+                self.assertEqual(yt_meta.status_code, 200)
+                ytj = yt_meta.json()
+                self.assertIn("E2E 破曉行軍", ytj["title"])
+                self.assertIn("正式定稿快照歌詞", ytj["description"])
+                self.assertIn("原創音樂", ytj["tags"])
+                self.assertTrue(ytj["has_cover"])
+
                 # 歌曲複製分支與外部 Demo 上傳驗證
                 dup = self.client.post(f"/api/songs/{sid}/duplicate", json={"title": "E2E 破曉行軍分支"}, headers=self.headers)
                 self.assertEqual(dup.status_code, 200)
