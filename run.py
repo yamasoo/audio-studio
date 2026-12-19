@@ -15,8 +15,20 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 # Windows Python 3.13+ 避免瀏覽器中斷音訊串流／重整時 ProactorEventLoop 印出無害的 WinError 10054 雜訊
-if sys.platform == "win32" and hasattr(asyncio, "WindowsSelectorEventLoopPolicy"):
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+if sys.platform == "win32":
+    try:
+        from asyncio.proactor_events import _ProactorBasePipeTransport
+        _orig_call_conn_lost = _ProactorBasePipeTransport._call_connection_lost
+
+        def _quiet_call_conn_lost(self, exc):
+            try:
+                _orig_call_conn_lost(self, exc)
+            except ConnectionResetError:
+                pass
+
+        _ProactorBasePipeTransport._call_connection_lost = _quiet_call_conn_lost
+    except Exception:
+        pass
 
 
 def free_port(start: int, strict: bool = False) -> int:

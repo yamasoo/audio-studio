@@ -1225,7 +1225,7 @@
       const exportTargetLbl = meta.adopted_candidate ? "定稿" : (masters.length ? "最新正式版" : "試聽草稿（非母帶）");
       const draftQuery = onlyDraftExport ? "&allow_draft=true" : "";
 
-      const exportCandId = meta.adopted_candidate || (masters[0] && masters[0].id) || (drafts[0] && drafts[0].id) || "";
+      const exportCandId = meta.adopted_candidate || (masters[0] && masters[0].id) || (lockedDraft && lockedDraft.id) || (allCands[0] && allCands[0].id) || "";
       async function downloadExport(fmt, btnEl) {
         const origText = btnEl.textContent;
         btnEl.disabled = true;
