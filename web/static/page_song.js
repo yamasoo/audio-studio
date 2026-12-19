@@ -1,4 +1,4 @@
-// 四階段歌曲工作台：① 創意簡報 → ② 製作提案 → ③ 詞曲與試聽 → ④ 渲染挑稿與說人話微調
+// 五階段歌曲工作台：① 創意簡報 → ② 製作提案 → ③ 詞曲初稿 → ④ 試聽打磨 (LOOP) → ⑤ 正式錄製與交付
 (function () {
   "use strict";
 
@@ -11,15 +11,6 @@
     ["lyrics", "3", "詞曲初稿"],
     ["draft", "4", "試聽打磨 (LOOP)"],
     ["render", "5", "正式錄製與交付"],
-  ];
-
-  const QUICK_FEEDBACK = [
-    ["chorus_bigger", "🔥 副歌不夠炸／不夠燃"],
-    ["less_rap", "🗣️ 太像唸經（字太多）"],
-    ["shorter_intro", "⚡ 前奏太長想直接抓耳"],
-    ["stronger_style", "🎸 目標曲風味道不夠重"],
-    ["more_emotion", "🎭 情緒太平缺乏戲劇性"],
-    ["more_contrast", "😂 混搭反差感再拉滿"],
   ];
 
   function buildProviderSelect(cfg, defaultVal, labelEmpty) {
@@ -45,6 +36,7 @@
 
   AS.renderSong = async function (view, songId, initialStep) {
     if (window.ASAbcPlayer) window.ASAbcPlayer.stop();
+    if (AS._shelfAudio) { try { AS._shelfAudio.pause(); } catch (_) {} }
     view.replaceChildren(h("div", { class: "as-wrap" }, h("div", { class: "muted" }, "載入歌曲資料…")));
 
     let songData, cfgData, feedbackGroups, coverStylePresets, styleLib, refLib;
@@ -167,6 +159,7 @@
             reference_id: curRefId,
           },
         });
+        setDirty(false);
       };
 
       // ── 進來先抽三組混搭手氣（取代固定寫死的 4 顆靈感） ──
@@ -186,10 +179,10 @@
               return h("button", {
                 type: "button",
                 class: "as-chip",
-                onclick: () => {
+                onclick: async () => {
                   const hasHistory = (songData.candidates && songData.candidates.length > 0) || !!meta.adopted_candidate;
                   if (hasHistory && AS.openCreateModal) {
-                    if (confirm("這首歌已經有候選音檔／定稿紀錄！要為這組抽卡「另開一首新歌」（不覆蓋這首）嗎？")) {
+                    if (await AS.confirm("這首歌已經有候選音檔／定稿紀錄！要為這組抽卡「另開一首新歌」（不覆蓋這首）嗎？", { title: "另開新歌或覆蓋風格", okText: "另開一首新歌", cancelText: "直接套用在這首" })) {
                       AS.openCreateModal({ title: names, style_ids: (r.cards || []).map((c) => c.id), mood_id: (r.mood && r.mood.id) || "" });
                       return;
                     }
@@ -358,7 +351,7 @@
               class: "btn",
               type: "button",
               onclick: async () => {
-                if (proposals.length && !confirm("確定要重新產出兩版提案？目前的提案列表將被覆蓋（既有檔案會先備份）。")) return;
+                if (proposals.length && !(await AS.confirm("確定要重新產出兩版提案？目前的提案列表將被覆蓋（既有檔案會先備份）。", { title: "重新產出提案", okText: "重新產出" }))) return;
                 try {
                   const job = await FE.api("/api/songs/" + encodeURIComponent(songId) + "/plan", {
                     method: "POST",
@@ -506,6 +499,30 @@
           })
         : [h("div", { class: "muted small" }, "沒有發現技術硬傷，可以直接送去試聽或渲染囉！")];
 
+      const defDraftCnt = Math.min(3, Math.max(1, Number((cfgData.defaults && cfgData.defaults.candidate_count) || 2)));
+      const step3DraftCntSel = h("select", { style: "max-width:110px" }, [1, 2, 3].map((n) =>
+        h("option", { value: String(n), selected: n === defDraftCnt }, `一次 ${n} 版`)
+      ));
+      const step3DraftBtn = h("button", {
+        class: "btn btn-sm btn-primary as-grow",
+        type: "button",
+        onclick: async () => {
+          const cnt = Number(step3DraftCntSel.value) || defDraftCnt;
+          try {
+            await FE.api("/api/songs/" + encodeURIComponent(songId) + "/lyrics", { method: "PUT", body: { lyrics: lyricsArea.value } });
+            setDirty(false);
+            const job = await FE.api("/api/songs/" + encodeURIComponent(songId) + "/render", {
+              method: "POST",
+              body: { draft: true, count: cnt },
+            });
+            await AS.watchJob(job, () => reload("draft"));
+          } catch (err) { AS.fail(err); }
+        },
+      }, `⚡ 一次產出 ${defDraftCnt} 版 ACE-Step 試聽稿 →`);
+      step3DraftCntSel.onchange = () => {
+        step3DraftBtn.textContent = `⚡ 一次產出 ${step3DraftCntSel.value} 版 ACE-Step 試聽稿 →`;
+      };
+
       return h("div", { class: "as-split" }, [
         // 左欄：歌詞與操作
         FE.section("③ 歌詞工坊", { color: "accent", sub: `段落 ${stats.section_count || 0}｜共 ${stats.lyric_line_count || 0} 行｜平均每行 ${stats.avg_line_units || 0} 音節` }, [
@@ -526,7 +543,7 @@
               class: "btn btn-sm",
               type: "button",
               onclick: async () => {
-                if (lyricsArea.value.trim() && !confirm("確定要重新生成歌詞？目前編輯區的歌詞會被覆蓋（舊檔會自動備份於 .studio/backup/）。")) return;
+                if (lyricsArea.value.trim() && !(await AS.confirm("確定要重新生成歌詞？目前編輯區的歌詞會被覆蓋（舊檔會自動備份於 .studio/backup/）。", { title: "重新生成歌詞", okText: "重新生成" }))) return;
                 try {
                   const job = await FE.api("/api/songs/" + encodeURIComponent(songId) + "/lyrics/generate", { method: "POST", body: {} });
                   await AS.watchJob(job, () => reload("lyrics"));
@@ -560,29 +577,16 @@
 
         // 右欄：ACE-Step 極速草稿試聽 + 防雷體檢報告 + 摺疊 ABC 進階區
         h("div", {}, [
-          FE.section("⚡ 輪換試聽稿（ACE-Step 1.5 極速 3 版）", { color: "ok", sub: "先聽再修！保留完整段落結構、只降步數，一次出 3 版讓你用耳朵挑方向" }, [
+          FE.section("⚡ 輪換試聽稿（ACE-Step 1.5 極速試聽）", { color: "ok", sub: "先聽再修！保留完整段落結構、只降步數，一次出 1–3 版讓你用耳朵挑方向" }, [
             h("div", { class: "small muted as-mb" }, "挑中最對味的試聽稿後，可在步驟 ④ 用「說人話微調卡」修飾，或一鍵以該試聽稿為參考旋律（經 SheetSage2）送 YuE2 正式渲染。"),
-            h("button", {
-              class: "btn btn-sm btn-primary",
-              type: "button",
-              onclick: async () => {
-                try {
-                  await FE.api("/api/songs/" + encodeURIComponent(songId) + "/lyrics", { method: "PUT", body: { lyrics: lyricsArea.value } });
-                  const job = await FE.api("/api/songs/" + encodeURIComponent(songId) + "/render", {
-                    method: "POST",
-                    body: { draft: true, count: 3 },
-                  });
-                  await AS.watchJob(job, () => reload("draft"));
-                } catch (err) { AS.fail(err); }
-              },
-            }, "⚡ 一次產出 3 版 ACE-Step 試聽稿 →"),
+            h("div", { class: "as-row" }, [step3DraftCntSel, step3DraftBtn]),
           ]),
           FE.section("防雷體檢報告", { color: audit && audit.score < 70 ? "warn" : "accent", sub: audit ? `評分 ${audit.score}/100` : "本地即時字數檢查" }, [
             audit && audit.verdict ? h("p", { style: "margin:0 0 10px;font-weight:600" }, audit.verdict) : null,
             auditActionBar,
             ...issueNodes,
           ]),
-          FE.section("進階：ABC 符號旋律骨架（可選）", { color: "ok", collapsed: true, sub: "僅在步驟 ④ 選「套用步驟 ③ 的 ABC」時才會餵進 YuE2" }, [
+          FE.section("進階：ABC 符號旋律骨架（可選）", { color: "ok", collapsed: true, sub: "僅在步驟 ⑤ 選「套用步驟 ③ 的 ABC」時才會餵進 YuE2" }, [
             canvas,
             h("div", { class: "as-row as-mt" }, [
               playBtn,
@@ -606,6 +610,7 @@
                 onclick: async () => {
                   try {
                     await FE.api("/api/songs/" + encodeURIComponent(songId) + "/abc", { method: "PUT", body: { abc: abcArea.value } });
+                    setDirty(false);
                     AS.toast("ABC 樂譜已儲存", "ok");
                     redraw();
                   } catch (err) { AS.fail(err); }
@@ -733,6 +738,44 @@
       });
     }
 
+    function openSnapshotModal(c, titleText, stepName) {
+      const body = h("div", {}, [
+        h("div", { class: "small muted as-mb" }, `Seed ${c.seed || "-"} · ${c.bpm || ""} BPM · ${c.key || ""} · 引擎 ${String(c.engine || "yue2").toUpperCase()}`),
+        c.style_prompt
+          ? h("div", { class: "as-mb" }, [
+              h("div", { class: "small muted", style: "font-weight:600;margin-bottom:4px" }, "當時使用的 Style Prompt："),
+              h("div", { class: "as-issue info as-mono small", style: "white-space:pre-wrap;word-break:break-word" }, c.style_prompt),
+            ])
+          : null,
+        c.lyrics_snapshot
+          ? h("div", {}, [
+              h("div", { class: "small muted", style: "font-weight:600;margin-bottom:4px" }, "當時使用的完整歌詞："),
+              h("pre", { class: "as-issue info as-mono small", style: "white-space:pre-wrap;max-height:320px;overflow:auto;margin:0" }, c.lyrics_snapshot),
+            ])
+          : h("div", { class: "muted small" }, "（此版本未記錄歌詞快照）"),
+      ]);
+      FE.modal({
+        title: `📜 歷史快照：${titleText}`,
+        wide: true,
+        body,
+        foot: (close) => [
+          h("button", { class: "btn", type: "button", onclick: () => close() }, "關閉"),
+          h("button", {
+            class: "btn btn-primary",
+            type: "button",
+            onclick: async () => {
+              try {
+                await FE.api(`/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(c.id)}/restore-snapshot`, { method: "POST" });
+                AS.toast("已回溯採用此版本的詞曲與 Style Prompt！（原檔已自動備份）", "ok");
+                close();
+                reload(stepName);
+              } catch (err) { AS.fail(err); }
+            },
+          }, "⏪ 回溯採用這版詞曲與風格"),
+        ],
+      });
+    }
+
     // ── 共用：單一候選音檔卡（試聽階段與正式階段各自掛專屬動作按鈕，支援波形拖曳與時間點標記） ──
     function buildCandCard(c, titleText, audioEls, stepName, extraActionBtn, onPinTime) {
       const isAdopted = meta.adopted_candidate === c.id;
@@ -745,6 +788,7 @@
       let playerNode;
       if (window.ASWaveform && typeof window.ASWaveform.create === "function") {
         const wf = window.ASWaveform.create(audioSrc, {
+          peaks: c.peaks,
           onPlay: () => { Object.entries(audioEls).forEach(([k, el]) => { if (k !== c.id) el.pause(); }); },
           onPinTime: typeof onPinTime === "function" ? onPinTime : null,
         });
@@ -761,6 +805,7 @@
         playerNode = audioEl;
       }
 
+      const hasSnapshot = !!(c.lyrics_snapshot || c.style_prompt);
       return h("div", { class: "as-cand" + (isAdopted || isLocked ? " adopted" : "") }, [
         h("div", { class: "as-row" }, [
           h("strong", {}, titleText),
@@ -771,6 +816,14 @@
           isLocked && stepName === "draft" ? h("span", { class: "badge b-ok" }, "🎯 已鎖定進 ⑤") : null,
           isAdopted ? h("span", { class: "badge b-ok" }, "★ 已採用定稿") : null,
           h("span", { class: "as-grow" }),
+          hasSnapshot
+            ? h("button", {
+                class: "btn btn-sm btn-ghost",
+                type: "button",
+                title: "檢視或回溯這個版本當時的詞曲與 Style Prompt",
+                onclick: () => openSnapshotModal(c, titleText, stepName),
+              }, "📜 快照")
+            : null,
           extraActionBtn,
           !isAdopted
             ? h("button", {
@@ -778,7 +831,7 @@
                 type: "button",
                 title: "移至 .studio/trash/ 回收桶",
                 onclick: async () => {
-                  if (!confirm(`確定將「${titleText}」移至回收桶？`)) return;
+                  if (!(await AS.confirm(`確定將「${titleText}」移至回收桶？`, { title: "移至回收桶", okText: "移至回收桶" }))) return;
                   try {
                     await FE.api(`/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(c.id)}`, { method: "DELETE" });
                     AS.toast("已移至回收桶（可隨時還原）", "ok");
@@ -968,6 +1021,90 @@
 
       const fbHist = (songData.feedback_history || []).slice(-5).reverse();
 
+      // ── 目前生效的詞曲與規格對照區（微調後原地檢視／編輯，無需切回步驟 ③） ──
+      const curLyricsText = songData.lyrics || "";
+      const latestDraft = drafts[0] || null;
+      const latestSnap = latestDraft && typeof latestDraft.lyrics_snapshot === "string" ? latestDraft.lyrics_snapshot.trim() : "";
+      const lyricsAheadOfAudio = !!latestDraft && !!curLyricsText.trim() && !!latestSnap && curLyricsText.trim() !== latestSnap;
+
+      const draftLyricsArea = h("textarea", {
+        rows: "12",
+        class: "as-mono",
+        placeholder: "目前尚無歌詞內容…",
+        oninput: () => setDirty(true),
+      }, curLyricsText);
+
+      const specMetaLine = active
+        ? [
+            active.bpm ? `${active.bpm} BPM` : "",
+            active.key || "",
+            active.time_signature || "",
+          ].filter(Boolean).join(" · ")
+        : "";
+
+      const activeSpecLyricsSection = FE.section(
+        "📝 目前生效的詞曲與規格（微調同步結果）",
+        {
+          color: lyricsAheadOfAudio ? "warn" : "accent",
+          sub: specMetaLine
+            ? `${specMetaLine}｜改完微調直接在此檢視或手動微修，不必切回步驟 ③`
+            : "改完微調直接在此檢視或手動微修，不必切回步驟 ③",
+        },
+        [
+          lyricsAheadOfAudio
+            ? h("div", { class: "as-issue as-mb" }, "⚡ 目前歌詞已更新（尚未重新生成試聽稿），確認無誤後可點下方「儲存並出下一輪試聽」或上方「產出試聽稿」。")
+            : null,
+          h("details", { open: fbHist.length > 0 || lyricsAheadOfAudio }, [
+            h("summary", { class: "small", style: "cursor:pointer;font-weight:600" }, "展開／收合目前 Style Prompt 與完整歌詞（可邊聽邊對照、原地修改）"),
+            h("div", { class: "as-mt" }, [
+              active && active.style_prompt
+                ? h("div", { class: "as-mb" }, [
+                    h("div", { class: "small muted", style: "font-weight:600;margin-bottom:4px" }, "目前 Style Prompt："),
+                    h("div", { class: "as-issue info as-mono small", style: "white-space:pre-wrap;word-break:break-word" }, active.style_prompt),
+                  ])
+                : null,
+              h("div", { class: "small muted", style: "font-weight:600;margin-bottom:4px" }, "目前完整歌詞（可直接微調）："),
+              draftLyricsArea,
+              h("div", { class: "as-row as-mt" }, [
+                h("button", {
+                  class: "btn btn-sm",
+                  type: "button",
+                  onclick: async () => {
+                    try {
+                      await FE.api(`/api/songs/${encodeURIComponent(songId)}/lyrics`, { method: "PUT", body: { lyrics: draftLyricsArea.value } });
+                      setDirty(false);
+                      AS.toast("歌詞已儲存", "ok");
+                      reload("draft");
+                    } catch (err) { AS.fail(err); }
+                  },
+                }, "💾 儲存歌詞"),
+                h("button", {
+                  class: "btn btn-sm btn-primary",
+                  type: "button",
+                  onclick: async () => {
+                    try {
+                      await FE.api(`/api/songs/${encodeURIComponent(songId)}/lyrics`, { method: "PUT", body: { lyrics: draftLyricsArea.value } });
+                      setDirty(false);
+                      const job = await FE.api(`/api/songs/${encodeURIComponent(songId)}/render`, {
+                        method: "POST",
+                        body: { draft: true, count: Number(draftCntSel.value) || 2 },
+                      });
+                      await AS.watchJob(job, () => reload("draft"));
+                    } catch (err) { AS.fail(err); }
+                  },
+                }, `⚡ 儲存歌詞並出 Round ${nextRound} 試聽`),
+                h("span", { class: "as-grow" }),
+                h("button", {
+                  class: "btn btn-sm btn-ghost",
+                  type: "button",
+                  onclick: () => showStep("lyrics"),
+                }, "去 ③ 做防雷體檢／編 ABC →"),
+              ]),
+            ]),
+          ]),
+        ]
+      );
+
       return h("div", {}, [
         FE.section(`④ 試聽打磨迴圈（目前 Round ${curRound}）`, { color: "accent", sub: "ACE-Step 快速輪換試聽 → 點微調卡 → 一鍵生下一輪；挑中滿意方向再推進步驟 ⑤" }, [
           h("div", { class: "as-row" }, [
@@ -1025,6 +1162,8 @@
               ])
             : null,
         ]),
+
+        activeSpecLyricsSection,
       ]);
     }
 
@@ -1051,7 +1190,7 @@
       const lockedBox = lockedDraft
         ? FE.section("🎯 已鎖定的試聽參考稿（從步驟 ④ 推進）", { color: "ok", sub: `Round ${lockedDraft.round || 1} · ${lockedDraft.bpm} BPM · ${lockedDraft.key}` }, [
             (window.ASWaveform && typeof window.ASWaveform.create === "function"
-              ? window.ASWaveform.create(`/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(lockedDraft.id)}/audio`).root
+              ? window.ASWaveform.create(`/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(lockedDraft.id)}/audio`, { peaks: lockedDraft.peaks }).root
               : h("audio", { controls: true, preload: "metadata", style: "width:100%;margin-bottom:8px", src: `/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(lockedDraft.id)}/audio` })),
             h("div", { class: "as-row" }, [
               h("button", {
@@ -1086,27 +1225,110 @@
       const exportTargetLbl = meta.adopted_candidate ? "定稿" : (masters.length ? "最新正式版" : "試聽草稿（非母帶）");
       const draftQuery = onlyDraftExport ? "&allow_draft=true" : "";
 
+      const exportCandId = meta.adopted_candidate || (masters[0] && masters[0].id) || (drafts[0] && drafts[0].id) || "";
+      async function downloadExport(fmt, btnEl) {
+        const origText = btnEl.textContent;
+        btnEl.disabled = true;
+        btnEl.textContent = "⏳ 打包匯出中…";
+        try {
+          const resp = await fetch(`/api/songs/${encodeURIComponent(songId)}/export?format=${encodeURIComponent(fmt)}${draftQuery}`);
+          if (!resp.ok) {
+            let msg = `匯出失敗（HTTP ${resp.status}）`;
+            try {
+              const j = await resp.json();
+              if (j && j.detail) msg = j.detail;
+            } catch (_) {}
+            throw new Error(msg);
+          }
+          const isFallback = resp.headers.get("X-Export-Fallback") === "1";
+          const cd = resp.headers.get("Content-Disposition") || "";
+          let fname = `${meta.title || songId}_${fmt}.zip`;
+          const mStar = cd.match(/filename\*=UTF-8''([^;]+)/i);
+          const mPlain = cd.match(/filename="?([^";]+)"?/i);
+          if (mStar && mStar[1]) fname = decodeURIComponent(mStar[1]);
+          else if (mPlain && mPlain[1]) fname = mPlain[1];
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = fname;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          if (isFallback) {
+            AS.toast("本機未安裝 ffmpeg，無法轉 320k MP3，已自動改匯無損 FLAC 打包檔。", "warn");
+          } else {
+            AS.toast(`已開始下載「${fname}」`, "ok");
+          }
+        } catch (err) {
+          AS.fail(err);
+        } finally {
+          btnEl.disabled = false;
+          btnEl.textContent = origText;
+        }
+      }
+
       const masterToolbar = allCands.length
-        ? h("div", { class: "as-row as-mb" }, [
-            h("a", { class: "btn btn-sm " + (onlyDraftExport ? "" : "btn-primary"), href: `/api/songs/${encodeURIComponent(songId)}/export?format=mp3${draftQuery}`, download: "" }, `📦 匯出${exportTargetLbl}（320k MP3＋快照歌詞）`),
-            h("a", { class: "btn btn-sm", href: `/api/songs/${encodeURIComponent(songId)}/export?format=flac${draftQuery}`, download: "" }, `📦 匯出${exportTargetLbl}（無損 FLAC＋快照歌詞）`),
-            h("span", { class: "as-grow" }),
-            prunableCount > 0
-              ? h("button", {
-                  class: "btn btn-sm btn-ghost", type: "button",
-                  onclick: async () => {
-                    if (!confirm(`將 ${prunableCount} 個「較舊、未評分且非定稿」的候選移至 .studio/trash/ 回收桶（保留 7 天）？`)) return;
-                    try {
-                      const res = await FE.api(`/api/songs/${encodeURIComponent(songId)}/candidates/prune`, { method: "POST" });
-                      AS.toast(`已將 ${res.removed || 0} 個舊候選移至回收桶`, "ok");
-                      reload("render");
-                    } catch (err) { AS.fail(err); }
-                  },
-                }, `🧹 清理舊版進回收桶（${prunableCount}）`)
-              : null,
-            Number(songData.trashed_candidates_count || 0) > 0
-              ? h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => openCandidateTrashModal("render") }, `♻️ 候選回收桶（${songData.trashed_candidates_count}）`)
-              : null,
+        ? h("div", { class: "as-mb" }, [
+            h("div", { class: "as-row" }, [
+              h("button", {
+                class: "btn btn-sm " + (onlyDraftExport ? "" : "btn-primary"),
+                type: "button",
+                onclick: (e) => downloadExport("mp3", e.currentTarget),
+              }, `📦 匯出${exportTargetLbl}（320k MP3＋快照歌詞）`),
+              h("button", {
+                class: "btn btn-sm",
+                type: "button",
+                onclick: (e) => downloadExport("flac", e.currentTarget),
+              }, `📦 匯出${exportTargetLbl}（無損 FLAC＋快照歌詞）`),
+              h("span", { class: "as-grow" }),
+              prunableCount > 0
+                ? h("button", {
+                    class: "btn btn-sm btn-ghost", type: "button",
+                    onclick: async () => {
+                      if (!(await AS.confirm(`將 ${prunableCount} 個「較舊、未評分且非定稿」的候選移至 .studio/trash/ 回收桶（保留 7 天）？`, { title: "清理舊版候選", okText: "移至回收桶" }))) return;
+                      try {
+                        const res = await FE.api(`/api/songs/${encodeURIComponent(songId)}/candidates/prune`, { method: "POST" });
+                        AS.toast(`已將 ${res.removed || 0} 個舊候選移至回收桶`, "ok");
+                        reload("render");
+                      } catch (err) { AS.fail(err); }
+                    },
+                  }, `🧹 清理舊版進回收桶（${prunableCount}）`)
+                : null,
+              Number(songData.trashed_candidates_count || 0) > 0
+                ? h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => openCandidateTrashModal("render") }, `♻️ 候選回收桶（${songData.trashed_candidates_count}）`)
+                : null,
+            ]),
+            h("div", { class: "as-row as-mt", style: "gap:6px" }, [
+              h("span", { class: "small muted" }, "單檔快捷："),
+              exportCandId
+                ? h("a", {
+                    class: "btn btn-sm btn-ghost",
+                    href: `/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(exportCandId)}/audio`,
+                    download: `${meta.title || songId}.flac`,
+                  }, "🎵 下載純音檔")
+                : null,
+              h("button", {
+                class: "btn btn-sm btn-ghost",
+                type: "button",
+                onclick: async () => {
+                  const lyr = (songData.lyrics || "").trim();
+                  if (!lyr) { AS.toast("目前還沒有歌詞可複製", "warn"); return; }
+                  try {
+                    await navigator.clipboard.writeText(lyr);
+                    AS.toast("已複製最新歌詞到剪貼簿", "ok");
+                  } catch (err) { AS.fail(err); }
+                },
+              }, "📋 複製純歌詞"),
+              meta.adopted_cover
+                ? h("a", {
+                    class: "btn btn-sm btn-ghost",
+                    href: `/api/songs/${encodeURIComponent(songId)}/covers/${encodeURIComponent(meta.adopted_cover)}/image`,
+                    download: `${meta.title || songId}_cover.png`,
+                  }, "🖼 下載正式封面")
+                : null,
+            ]),
           ])
         : (Number(songData.trashed_candidates_count || 0) > 0
             ? h("div", { class: "as-row as-mb" }, [
@@ -1126,7 +1348,7 @@
                 class: "btn btn-sm " + (isAdopted ? "" : "btn-primary"),
                 type: "button",
                 onclick: async () => {
-                  if (meta.adopted_candidate && !confirm("目前已有採用中的定稿，確定要覆寫定稿嗎？（舊定稿會自動備份於 .studio/backup/）")) return;
+                  if (meta.adopted_candidate && !(await AS.confirm("目前已有採用中的定稿，確定要覆寫定稿嗎？（舊定稿會自動備份於 .studio/backup/）", { title: "覆寫定稿", okText: "覆寫定稿" }))) return;
                   try {
                     await FE.api(`/api/songs/${encodeURIComponent(songId)}/candidates/${encodeURIComponent(c.id)}/adopt`, { method: "POST" });
                     AS.toast("已採用定稿並複製到 final/master", "ok");
@@ -1138,15 +1360,43 @@
           })
         : [h("div", { class: "muted" }, "還沒有正式母帶。可用上方「🎯 繼承試聽旋律」或「🎵 獨立正式渲染」產出最終成品！")];
 
+      const demoFileInput = h("input", {
+        type: "file",
+        accept: "audio/*,.flac,.wav,.mp3,.ogg,.opus,.m4a",
+        style: "display:none",
+        onchange: async () => {
+          const f = demoFileInput.files && demoFileInput.files[0];
+          demoFileInput.value = "";
+          if (!f) return;
+          try {
+            const token = (document.querySelector('meta[name="fe-token"]') || {}).content || "";
+            const headers = { "X-Filename": encodeURIComponent(f.name || "demo.flac") };
+            if (token) headers["X-FE-Token"] = token;
+            const resp = await fetch(`/api/songs/${encodeURIComponent(songId)}/upload-demo`, {
+              method: "POST",
+              headers,
+              body: f,
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.detail || "上傳失敗");
+            AS.toast("已上傳並鎖定為參考 Demo，可直接送 SheetSage2 → YuE2 渲染！", "ok");
+            reload("render");
+          } catch (err) { AS.fail(err); }
+        },
+      });
+
       return h("div", {}, [
         lockedBox,
         FE.section("⑤ 獨立正式渲染（依最新詞曲與規格自由發揮）", { color: "accent", sub: "若想回頭大幅調整方向，隨時可點左側「④ 試聽打磨」繼續下一輪" }, [
           h("div", { class: "as-row" }, [
             engSel, cntSel, abcModeSel,
             h("span", { class: "as-grow" }),
-            Number(songData.trashed_candidates_count || 0) > 0
-              ? h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => openCandidateTrashModal("draft") }, `♻️ 候選回收桶（${songData.trashed_candidates_count}）`)
-              : null,
+            demoFileInput,
+            h("button", {
+              class: "btn btn-sm", type: "button",
+              title: "上傳外部清唱或 Demo 音檔，直接鎖定為參考旋律供 SheetSage2 → YuE2 使用",
+              onclick: () => demoFileInput.click(),
+            }, "📤 上傳外部 Demo（給 SheetSage2）"),
             h("button", {
               class: "btn btn-sm", type: "button",
               onclick: async () => {
@@ -1173,164 +1423,16 @@
           buildAbBar(masters, audioEls, "母帶"),
           ...masterCards,
         ]),
-        buildCoverStudioSection(),
-      ]);
-    }
-
-    // ── MOSS-Image 專輯封面工坊（整合於步驟 ⑤ 交付頁） ──
-    function buildCoverStudioSection() {
-      const covers = songData.covers || [];
-      let curStylePreset = (coverStylePresets[0] && coverStylePresets[0].id) || "anime_poster";
-      const aspectSel = h("select", { style: "max-width:210px" }, [
-        h("option", { value: "1:1", selected: true }, "1:1 專輯封面（1024×1024）"),
-        h("option", { value: "16:9" }, "16:9 MV 橫幅（1280×720）"),
-        h("option", { value: "9:16" }, "9:16 直式歌詞卡（768×1344）"),
-      ]);
-      const covCntSel = h("select", { style: "max-width:110px" }, [
-        h("option", { value: "1", selected: true }, "一次 1 張"),
-        h("option", { value: "2" }, "一次 2 張"),
-      ]);
-      const incTitleBox = h("input", { type: "checkbox", checked: true });
-      const subtitleIn = h("input", { type: "text", placeholder: "選填副標／演出者名（例：Original Soundtrack）", style: "max-width:280px" });
-      const extraNoteIn = h("input", { type: "text", class: "as-grow", placeholder: "補充畫面構想（選填，例如：雨夜車站、紅旗與青蔥、機甲背影…）" });
-      const coverPromptArea = h("textarea", {
-        rows: "4",
-        class: "as-mono",
-        placeholder: "點「✨ AI 視覺總監寫 MOSS 構圖」自動產生 MOSS 原生版面 JSON（也可手動微調）…",
-      }, songData.cover_prompt || "");
-
-      const styleChipHost = h("div", { class: "as-chips" });
-      function paintStyleChips() {
-        styleChipHost.replaceChildren(
-          ...(coverStylePresets || []).map((p) =>
-            h("button", {
-              type: "button",
-              class: "as-chip" + (curStylePreset === p.id ? " active" : ""),
-              onclick: () => { curStylePreset = p.id; paintStyleChips(); },
-            }, p.label)
-          )
-        );
-      }
-      paintStyleChips();
-
-      const genPromptBtn = h("button", {
-        class: "btn btn-sm",
-        type: "button",
-        onclick: async () => {
-          genPromptBtn.disabled = true;
-          genPromptBtn.textContent = "✨ 構圖中…";
-          try {
-            const res = await FE.api(`/api/songs/${encodeURIComponent(songId)}/cover/prompt`, {
-              method: "POST",
-              body: {
-                title: meta.title || songId,
-                subtitle: subtitleIn.value.trim(),
-                style_preset: curStylePreset,
-                include_title: incTitleBox.checked,
-                aspect: aspectSel.value,
-                extra_note: extraNoteIn.value.trim(),
-              },
-            });
-            coverPromptArea.value = res.prompt || "";
-            AS.toast("已產生 MOSS-Image 原生版面 JSON！可直接按「用 MOSS-Image 出封面」", "ok");
-          } catch (err) {
-            AS.fail(err);
-          } finally {
-            genPromptBtn.disabled = false;
-            genPromptBtn.textContent = "✨ AI 視覺總監寫 MOSS 構圖";
-          }
-        },
-      }, "✨ AI 視覺總監寫 MOSS 構圖");
-
-      const renderCoverBtn = h("button", {
-        class: "btn btn-sm btn-primary",
-        type: "button",
-        onclick: async () => {
-          const pText = coverPromptArea.value.trim();
-          if (!pText) {
-            AS.toast("請先按「✨ AI 視覺總監寫 MOSS 構圖」產生提示詞", "warn");
-            return;
-          }
-          try {
-            const job = await FE.api(`/api/songs/${encodeURIComponent(songId)}/cover/render`, {
-              method: "POST",
-              body: {
-                prompt: pText,
-                aspect: aspectSel.value,
-                count: Number(covCntSel.value) || 1,
-                style_preset: curStylePreset,
-              },
-            });
-            await AS.watchJob(job, () => reload("render"));
-          } catch (err) { AS.fail(err); }
-        },
-      }, "🎨 用 MOSS-Image 出封面");
-
-      const gallery = covers.length
-        ? h("div", { class: "as-cover-grid as-mt" }, covers.map((cv) => {
-            const isAdopted = meta.adopted_cover === cv.id;
-            const imgUrl = `/api/songs/${encodeURIComponent(songId)}/covers/${encodeURIComponent(cv.id)}/image`;
-            return h("div", { class: "as-cover-card" + (isAdopted ? " adopted" : "") }, [
-              h("a", { href: imgUrl, target: "_blank", rel: "noopener", title: "點開看原圖" }, [
-                h("img", { class: "as-cover-img", src: imgUrl, alt: `${meta.title || songId} 封面` }),
-              ]),
-              h("div", { class: "as-row small muted" }, [
-                h("span", { class: "badge" }, cv.aspect || "1:1"),
-                isAdopted ? h("span", { class: "badge b-ok" }, "★ 正式封面") : null,
-                h("span", { class: "as-grow" }),
-                !isAdopted
-                  ? h("button", {
-                      class: "btn btn-sm btn-primary", type: "button",
-                      onclick: async () => {
-                        try {
-                          await FE.api(`/api/songs/${encodeURIComponent(songId)}/covers/${encodeURIComponent(cv.id)}/adopt`, { method: "POST" });
-                          AS.toast("已設為正式封面（作品櫃與 MP3/ZIP 匯出將自動內嵌）", "ok");
-                          reload("render");
-                        } catch (err) { AS.fail(err); }
-                      },
-                    }, "★ 設為封面")
-                  : null,
-                !isAdopted
-                  ? h("button", {
-                      class: "btn btn-sm btn-ghost", type: "button", "aria-label": "刪除此封面",
-                      onclick: async () => {
-                        if (!confirm("確定將這張候選封面移至回收桶？")) return;
-                        try {
-                          await FE.api(`/api/songs/${encodeURIComponent(songId)}/covers/${encodeURIComponent(cv.id)}`, { method: "DELETE" });
-                          AS.toast("已移至回收桶", "ok");
-                          reload("render");
-                        } catch (err) { AS.fail(err); }
-                      },
-                    }, "🗑")
-                  : null,
-              ]),
-            ]);
-          }))
-        : h("div", { class: "small muted as-mt" }, "還沒有專輯封面。挑一個畫風按「✨ AI 視覺總監寫 MOSS 構圖」→「🎨 用 MOSS-Image 出封面」，設為正式封面後會自動內嵌進匯出的 MP3 與 ZIP，並顯示於作品櫃專輯牆！");
-
-      return FE.section(`🎨 專輯封面工坊（MOSS-Image · 共 ${covers.length} 張）`, { color: "accent", sub: "Qwen3.5 9B 原生多語歌名排版；設為正式封面後自動內嵌 MP3/ZIP 並更新作品櫃專輯牆" }, [
-        styleChipHost,
-        h("div", { class: "as-row as-mb" }, [
-          aspectSel,
-          covCntSel,
-          h("label", { class: "as-row small" }, [incTitleBox, "封面上印出歌名（中／日／英原字）"]),
-          subtitleIn,
-        ]),
-        h("div", { class: "as-row as-mb" }, [extraNoteIn, genPromptBtn, renderCoverBtn]),
-        h("details", { open: !covers.length }, [
-          h("summary", { class: "small muted", style: "cursor:pointer" }, "展開／手動微調 MOSS 版面 JSON 提示詞"),
-          h("div", { class: "as-mt" }, [coverPromptArea]),
-        ]),
-        gallery,
+        AS.buildCoverStudioSection ? AS.buildCoverStudioSection({ songId, songData, meta, coverStylePresets, reload }) : null,
       ]);
     }
 
     const paneHost = h("div", {});
     const stepBtns = [];
 
-    function showStep(stepKey) {
+    async function showStep(stepKey) {
       if (isDirty && stepKey !== curStep) {
-        if (!confirm("目前有尚未儲存的編輯內容，切換步驟將會遺失未儲存修改。確定要切換嗎？")) return;
+        if (!(await AS.confirm("目前有尚未儲存的編輯內容，切換步驟將會遺失未儲存修改。確定要切換嗎？", { title: "尚有未儲存的修改", okText: "放棄修改並切換", cancelText: "留下繼續編輯" }))) return;
         setDirty(false);
       }
       curStep = stepKey;
@@ -1367,11 +1469,26 @@
             h("h1", {}, meta.title || songId),
             h("span", { class: "badge " + (meta.adopted_candidate ? "b-ok" : "") }, AS.STAGE_LABEL[meta.stage] || meta.stage || ""),
           ]),
-          h("button", {
-            class: "btn btn-sm btn-primary",
-            type: "button",
-            onclick: () => AS.openCreateModal && AS.openCreateModal(),
-          }, "＋ 開一首新歌"),
+          h("div", { class: "as-row" }, [
+            h("button", {
+              class: "btn btn-sm",
+              type: "button",
+              title: "複製這首歌的企劃、詞曲、試聽稿與母帶為獨立分支",
+              onclick: async () => {
+                try {
+                  const res = await FE.api(`/api/songs/${encodeURIComponent(songId)}/duplicate`, { method: "POST", body: {} });
+                  const nid = res && res.song && res.song.id;
+                  AS.toast("已複製為新分支歌曲！", "ok");
+                  if (nid) location.hash = `#/song/${encodeURIComponent(nid)}`;
+                } catch (err) { AS.fail(err); }
+              },
+            }, "📋 複製分支"),
+            h("button", {
+              class: "btn btn-sm btn-primary",
+              type: "button",
+              onclick: () => AS.openCreateModal && AS.openCreateModal(),
+            }, "＋ 開一首新歌"),
+          ]),
         ]),
         stepper,
         paneHost,

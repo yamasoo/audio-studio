@@ -87,6 +87,21 @@
     const muteBtn = h("button", { class: "btn btn-sm btn-ghost", type: "button", title: "靜音切換" }, "🔊");
 
     let peaks = PEAKS_CACHE.get(src) || null;
+    if (!peaks && Array.isArray(options.peaks) && options.peaks.length >= 16) {
+      peaks = Float32Array.from(options.peaks.map((v) => Math.max(0.08, Math.min(1, Number(v) || 0.08))));
+      PEAKS_CACHE.set(src, peaks);
+    }
+    let loadingPeaks = false;
+    function ensurePeaksLazy() {
+      if (peaks || loadingPeaks) return;
+      loadingPeaks = true;
+      loadPeaks(src).then((p) => {
+        if (p) {
+          peaks = p;
+          draw();
+        }
+      });
+    }
     let hoverRatio = -1;
     let dragging = false;
     let rafId = 0;
@@ -157,6 +172,7 @@
     }
 
     canvas.addEventListener("pointerdown", (e) => {
+      ensurePeaksLazy();
       dragging = true;
       canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
       seekToRatio(ratioFromEvent(e));
@@ -194,6 +210,7 @@
     };
 
     audio.addEventListener("play", () => {
+      ensurePeaksLazy();
       playBtn.textContent = "⏸";
       if (typeof options.onPlay === "function") options.onPlay(audio);
       cancelAnimationFrame(rafId);
@@ -236,14 +253,6 @@
     ]);
 
     draw();
-    if (!peaks) {
-      loadPeaks(src).then((p) => {
-        if (p) {
-          peaks = p;
-          draw();
-        }
-      });
-    }
 
     return { root, audio };
   }

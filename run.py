@@ -50,8 +50,14 @@ def main():
     from studio import basalt, comfy
 
     def _shutdown():
-        basalt.stop()
-        comfy.stop_comfy()
+        try:
+            basalt.stop(probe=False)
+        except BaseException:
+            pass
+        try:
+            comfy.stop_comfy()
+        except BaseException:
+            pass
 
     if hasattr(signal, "SIGBREAK"):
         def _on_break(_sig, _frame):
@@ -61,7 +67,7 @@ def main():
 
     try:
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, SystemExit):
         pass
     finally:
         _shutdown()

@@ -140,7 +140,7 @@ def status(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     }
 
 
-def stop() -> dict[str, Any]:
+def stop(probe: bool = True) -> dict[str, Any]:
     global _PROC, _ACTIVE_PROVIDER_ID, _ACTIVE_MODEL_NAME
     with _LOCK:
         proc = _PROC
@@ -156,6 +156,8 @@ def stop() -> dict[str, Any]:
                 proc.kill()
             except Exception:
                 pass
+    if not probe:
+        return {"ok": True, "alive": False, "running_ours": False}
     return status()
 
 

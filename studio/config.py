@@ -29,8 +29,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "max_output": 4096,
             "temperature": 0.8,
             "json_mode": False,
-            "basalt_model_path": r"I:\AI\Basalt\models\Qwen4-35B-A3B-Uncensored-NVFP4.basalt",
-            "basalt_config_path": r"I:\AI\Basalt\basalt_config.json",
+            "basalt_model_path": "",
+            "basalt_config_path": "",
         },
         {
             "id": "basalt_gemma4",
@@ -43,7 +43,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "max_output": 4096,
             "temperature": 0.85,
             "json_mode": False,
-            "basalt_model_path": r"E:\novel-studio\models\TrevorJS_gemma-4-26B-A4B-it-uncensored-NVFP4-F8.basalt",
+            "basalt_model_path": "",
             "basalt_config_path": "",
         },
         {
@@ -79,8 +79,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "revise": "",
     },
     "basalt": {
-        "bin": r"I:\AI\Basalt\bin\basalt.exe",
-        "workdir": r"I:\AI\Basalt",
+        "bin": "",
+        "workdir": "",
         "host": "127.0.0.1",
         "port": 8080,
         "args": "--max-context 32768 --fit-max-tokens",
@@ -93,10 +93,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "default_engine": "yue2",
         "timeout_sec": 900,
         "auto_start": True,
-        "dir": r"I:\ComfyUI",
-        "python": r"I:\ComfyUI\venv\Scripts\python.exe",
+        "dir": "",
+        "python": "",
         "launch_cmd": "",
-        "launch_args": "--disable-smart-memory --use-sage-attention --output-directory E:/output/",
+        "launch_args": "--disable-smart-memory --use-sage-attention",
         "start_timeout_sec": 120,
         "yue2": {
             "ckpt_name": "yue2_3b_int8_convrot.safetensors",
@@ -247,6 +247,7 @@ ALLOWED_CONFIG_KEYS = frozenset({
     "basalt",
     "defaults",
     "theme",
+    "language",
 })
 
 # SEC-02 修正：Provider 遠端主機白名單（防止將允許的金鑰送至任意第三方 HTTPS 主機）
@@ -378,7 +379,7 @@ def _get_keyring():
 
 
 def resolve_api_key(provider_id: str, key_env: str = "") -> tuple[str, str]:
-    """依序從白名單環境變數 → 系統 Keyring（audio-studio → novel-studio / manga-studio / chat-studio）讀取金鑰。
+    """依序從白名單環境變數 → 系統 Keyring（audio-studio）讀取金鑰。
     回傳 (api_key, source)。
     """
     env_name = (key_env or "").strip()

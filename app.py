@@ -39,7 +39,7 @@ async def lifespan(_app):
     try:
         yield
     finally:
-        basalt.stop()
+        basalt.stop(probe=False)
         comfy.stop_comfy()
 
 

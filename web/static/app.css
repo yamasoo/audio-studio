@@ -11,8 +11,9 @@
 .as-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .as-header h1 { margin: 0; font-size: 1.45rem; }
 
-/* 頂列控制項對齊 NS 圓角膠囊風格 */
-.shell-top .row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+/* 頂列控制項對齊 NS 圓角膠囊風格（支援 1280–1440px 與右側面板同時開啟不溢出） */
+.shell-top .row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.shell-top .row::-webkit-scrollbar { display: none; }
 .shell-top .btn.sm,
 .shell-top .lang-select,
 .shell-top #prov-sel {
@@ -29,6 +30,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
 }
 .shell-top .btn.sm:hover,
 .shell-top .lang-select:hover,
@@ -36,8 +38,14 @@
   border-color: var(--accent);
 }
 .shell-top [hidden] { display: none !important; }
-.shell-top #prov-sel { max-width: 220px; font-weight: 500; }
+.shell-top #prov-sel { max-width: 220px; font-weight: 500; flex-shrink: 1; min-width: 110px; }
 .shell-top .lang-select { width: auto; }
+@media (max-width: 1480px) {
+  .shell-top .btn.sm,
+  .shell-top .lang-select,
+  .shell-top #prov-sel { padding: 0 7px; font-size: 12px; }
+  .shell-top #prov-sel { max-width: 150px; }
+}
 
 /* 左側選單對齊 NS（ns-fekit.css） */
 .shell-nav .nav-group {

@@ -151,7 +151,7 @@
               class: "btn btn-sm btn-ghost",
               type: "button",
               onclick: async () => {
-                if (!confirm(`確定要「永久刪除」《${it.title || it.song_id}》？此動作無法復原。`)) return;
+                if (!(await AS.confirm(`確定要「永久刪除」《${it.title || it.song_id}》？此動作無法復原。`, { title: "永久刪除歌曲", okText: "永久刪除", danger: true }))) return;
                 try {
                   await FE.api(`/api/trash/songs/${encodeURIComponent(it.trash_id)}`, { method: "DELETE" });
                   AS.toast("已永久刪除", "ok");
@@ -191,8 +191,63 @@
     const songs = data.songs || [];
     const trashedCount = (trashData && trashData.items && trashData.items.length) || 0;
 
-    const cards = songs.length
-      ? h("div", { class: "as-grid" }, songs.map((s) => {
+    // 書架頁共用定稿試聽播放器（一次僅播一首）
+    if (AS._shelfAudio) {
+      try { AS._shelfAudio.pause(); } catch (_) {}
+    }
+    const shelfAudio = new Audio();
+    AS._shelfAudio = shelfAudio;
+    let playingSongId = "";
+    const playBtns = new Map();
+
+    function syncPlayBtns() {
+      playBtns.forEach((btn, sid) => {
+        const active = sid === playingSongId && !shelfAudio.paused && !shelfAudio.ended;
+        btn.textContent = active ? "⏸ 暫停" : "▶ 試聽定稿";
+      });
+    }
+    shelfAudio.addEventListener("pause", syncPlayBtns);
+    shelfAudio.addEventListener("ended", () => { playingSongId = ""; syncPlayBtns(); });
+    shelfAudio.addEventListener("play", syncPlayBtns);
+
+    let filterQuery = "";
+    let filterStage = "all";
+    let sortBy = "updated";
+    const gridHost = h("div", {});
+
+    function paintSongs() {
+      playBtns.clear();
+      if (!songs.length) {
+        gridHost.replaceChildren(
+          FE.section("歡迎來到 Audio Studio（AS）", { color: "accent" }, [
+            h("p", {}, "你不需要懂樂理或五線譜！只要出點子、定方向、玩風格混搭，剩下的交給 AI 音樂總監、防雷體檢與本機 ComfyUI（YuE2 / ACE-Step 1.5）幫你完成。"),
+            h("button", { class: "btn btn-primary", type: "button", onclick: openCreateModal }, "＋ 建立第一首歌"),
+          ])
+        );
+        return;
+      }
+      const q = filterQuery.trim().toLowerCase();
+      const list = songs.filter((s) => {
+        if (filterStage === "final" && !s.has_final) return false;
+        if (filterStage === "draft" && s.stage !== "draft") return false;
+        if (filterStage === "wip" && s.has_final) return false;
+        if (q) {
+          const hay = `${s.title || ""} ${s.id || ""} ${s.summary || ""} ${s.lang || ""} ${s.engine || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      list.sort((a, b) => {
+        if (sortBy === "title") return String(a.title || a.id).localeCompare(String(b.title || b.id), "zh-Hant");
+        if (sortBy === "cands") return (Number(b.candidate_count || 0) - Number(a.candidate_count || 0));
+        return String(b.updated_at || "").localeCompare(String(a.updated_at || ""));
+      });
+      if (!list.length) {
+        gridHost.replaceChildren(h("div", { class: "muted as-mt" }, "沒有符合搜尋或篩選條件的歌曲。"));
+        return;
+      }
+      gridHost.replaceChildren(
+        h("div", { class: "as-grid" }, list.map((s) => {
           const stLabel = AS.STAGE_LABEL[s.stage] || s.stage || "① 創意簡報";
           const coverThumb = s.has_cover
             ? h("img", {
@@ -201,6 +256,26 @@
                 alt: `${s.title || s.id} 專輯封面`,
               })
             : h("div", { class: "as-shelf-disc", "aria-hidden": "true" }, "🎵");
+          let playBtn = null;
+          if (s.has_final) {
+            playBtn = h("button", {
+              class: "btn btn-sm",
+              type: "button",
+              onclick: () => {
+                if (playingSongId === s.id && !shelfAudio.paused) {
+                  shelfAudio.pause();
+                  return;
+                }
+                const url = `/api/songs/${encodeURIComponent(s.id)}/final/audio`;
+                if (playingSongId !== s.id) {
+                  playingSongId = s.id;
+                  shelfAudio.src = url;
+                }
+                shelfAudio.play().catch((err) => AS.fail(err));
+              },
+            }, playingSongId === s.id && !shelfAudio.paused ? "⏸ 暫停" : "▶ 試聽定稿");
+            playBtns.set(s.id, playBtn);
+          }
           return h("div", { class: "as-card" }, [
             h("div", { class: "as-shelf-card-body" }, [
               coverThumb,
@@ -219,12 +294,25 @@
             ]),
             h("div", { class: "as-row as-mt" }, [
               h("a", { class: "btn btn-sm btn-primary", href: "#/song/" + encodeURIComponent(s.id) }, "開啟工作台"),
+              playBtn,
               h("span", { class: "as-grow" }),
               h("button", {
                 class: "btn btn-sm btn-ghost",
                 type: "button",
+                title: "複製簡報、提案與歌詞成新分支",
                 onclick: async () => {
-                  if (!confirm("確定將《" + (s.title || s.id) + "》移至回收桶？（可隨時從右上角回收桶還原）")) return;
+                  try {
+                    const r = await FE.api(`/api/songs/${encodeURIComponent(s.id)}/duplicate`, { method: "POST", body: {} });
+                    AS.toast(`已建立分支《${(r.song && r.song.meta && r.song.meta.title) || "新分支"}》`, "ok");
+                    AS.renderShelf(view);
+                  } catch (err) { AS.fail(err); }
+                },
+              }, "📋 分支"),
+              h("button", {
+                class: "btn btn-sm btn-ghost",
+                type: "button",
+                onclick: async () => {
+                  if (!(await AS.confirm("確定將《" + (s.title || s.id) + "》移至回收桶？（可隨時從右上角回收桶還原）", { title: "移至回收桶", okText: "移至回收桶" }))) return;
                   try {
                     await FE.api("/api/songs/" + encodeURIComponent(s.id), { method: "DELETE" });
                     AS.toast("已移至回收桶，可隨時還原", "ok");
@@ -237,10 +325,37 @@
             ]),
           ]);
         }))
-      : FE.section("歡迎來到 Audio Studio（AS）", { color: "accent" }, [
-          h("p", {}, "你不需要懂樂理或五線譜！只要出點子、定方向、玩風格混搭，剩下的交給 AI 音樂總監、防雷體檢與本機 ComfyUI（YuE2 / ACE-Step 1.5）幫你完成。"),
-          h("button", { class: "btn btn-primary", type: "button", onclick: openCreateModal }, "＋ 建立第一首歌"),
-        ]);
+      );
+    }
+    paintSongs();
+
+    const filterBar = songs.length
+      ? h("div", { class: "as-row as-mb" }, [
+          h("input", {
+            type: "search",
+            class: "as-grow",
+            placeholder: "🔍 搜尋歌名、提案摘要、語言或引擎…",
+            oninput: (e) => { filterQuery = e.target.value; paintSongs(); },
+          }),
+          h("select", {
+            style: "max-width:150px",
+            onchange: (e) => { filterStage = e.target.value; paintSongs(); },
+          }, [
+            h("option", { value: "all" }, `全部（${songs.length}）`),
+            h("option", { value: "final" }, "★ 已定稿"),
+            h("option", { value: "draft" }, "④ 試聽打磨"),
+            h("option", { value: "wip" }, "創作中（未定稿）"),
+          ]),
+          h("select", {
+            style: "max-width:140px",
+            onchange: (e) => { sortBy = e.target.value; paintSongs(); },
+          }, [
+            h("option", { value: "updated" }, "最近更新"),
+            h("option", { value: "title" }, "歌名 A–Z"),
+            h("option", { value: "cands" }, "候選最多"),
+          ]),
+        ])
+      : null;
 
     view.replaceChildren(
       h("div", { class: "as-wrap" }, [
@@ -253,7 +368,8 @@
             h("button", { class: "btn btn-primary", type: "button", onclick: openCreateModal }, "＋ 建立新歌"),
           ]),
         ]),
-        cards,
+        filterBar,
+        gridHost,
       ])
     );
   };

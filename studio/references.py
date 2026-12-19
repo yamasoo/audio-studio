@@ -489,10 +489,60 @@ def lookup_web_reference(query: str, provider_id: str | None = None) -> dict[str
 
 
 # ---------------------------------------------------------------------------
-# 管道 B：本機 MP3 / FLAC / WAV 單首與資料夾批次聲學分析（ffmpeg）
+# 管道 B：本機 MP3 / FLAC / WAV 單首與資料夾批次聲學分析（ffmpeg + ffprobe）
 # ---------------------------------------------------------------------------
+def _year_to_era(date_str: str) -> str:
+    m = re.search(r"(19\d{2}|20\d{2})", date_str or "")
+    if not m:
+        return "其他"
+    y = int(m.group(1))
+    if y >= 2020:
+        return "2020s"
+    if y >= 2010:
+        return "2010s"
+    if y >= 2000:
+        return "2000s"
+    if y >= 1990:
+        return "1990s"
+    if y >= 1980:
+        return "1980s"
+    return "經典老歌"
+
+
+def _probe_audio_tags(file_path: str) -> dict[str, str]:
+    """若本機有 ffprobe，讀取音檔內建 ID3 / Vorbis / MP4 標籤（歌名、演出者、專輯、年份、曲風）。"""
+    ffprobe_bin = shutil.which("ffprobe")
+    if not ffprobe_bin:
+        return {}
+    try:
+        creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        proc = subprocess.run(
+            [ffprobe_bin, "-v", "error", "-show_entries", "format_tags", "-of", "json", file_path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=10,
+            creationflags=creationflags,
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            return {}
+        data = json.loads(proc.stdout.decode("utf-8", "replace"))
+        raw_tags = (data.get("format") or {}).get("tags") or {}
+        if not isinstance(raw_tags, dict):
+            return {}
+        low = {str(k).strip().lower(): str(v).strip() for k, v in raw_tags.items() if str(v or "").strip()}
+        return {
+            "title": low.get("title") or "",
+            "artist": low.get("artist") or low.get("album_artist") or low.get("composer") or "",
+            "album": low.get("album") or "",
+            "date": low.get("date") or low.get("year") or low.get("originaldate") or "",
+            "genre": low.get("genre") or "",
+        }
+    except Exception:
+        return {}
+
+
 def analyze_audio_bytes(audio_bytes: bytes, filename: str = "reference.mp3") -> dict[str, Any]:
-    """用本機 ffmpeg 解碼並算出真實長度、BPM、8 段能量曲線與音色明亮度（100% 離線）。"""
+    """用本機 ffmpeg/ffprobe 解碼並算出真實長度、BPM、8 段能量曲線、音色明亮度與內嵌標籤（100% 離線）。"""
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
         raise RuntimeError("找不到 ffmpeg，無法在本機解碼音檔（請確認已安裝 ffmpeg 並在 PATH 中）。")
@@ -503,7 +553,9 @@ def analyze_audio_bytes(audio_bytes: bytes, filename: str = "reference.mp3") -> 
         tf.write(audio_bytes)
         tmp_path = tf.name
 
+    tags: dict[str, str] = {}
     try:
+        tags = _probe_audio_tags(tmp_path)
         creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
         proc = subprocess.run(
             [ffmpeg_bin, "-v", "error", "-i", tmp_path, "-f", "s16le", "-ac", "1", "-ar", str(sr), "-"],
@@ -515,40 +567,93 @@ def analyze_audio_bytes(audio_bytes: bytes, filename: str = "reference.mp3") -> 
         if proc.returncode != 0 or not proc.stdout:
             err = proc.stderr.decode("utf-8", "replace")[:200]
             raise RuntimeError(f"ffmpeg 解碼失敗：{err}")
-        pcm = array.array("h")
-        pcm.frombytes(proc.stdout)
+        raw_pcm = proc.stdout
     finally:
         try:
             os.unlink(tmp_path)
         except OSError:
             pass
 
-    total_samples = len(pcm)
-    if total_samples < sr:
-        raise RuntimeError("音檔太短（不足 1 秒），無法分析。")
-    duration_sec = round(total_samples / sr, 1)
-
     hop = 256
-    energies: list[float] = []
-    zcr_sum = 0.0
-    n_frames = total_samples // hop
-    for i in range(n_frames):
-        base = i * hop
-        s2 = 0.0
-        zc = 0
-        prev = pcm[base]
-        for j in range(1, hop):
-            v = pcm[base + j]
-            s2 += v * v
-            if (v >= 0) != (prev >= 0):
-                zc += 1
-            prev = v
-        energies.append(math.sqrt(s2 / hop) / 32768.0)
-        zcr_sum += zc / hop
+    fps = sr / hop
+    min_lag = int(fps * 60.0 / 186.0)
+    max_lag = int(fps * 60.0 / 64.0)
 
-    avg_zcr = zcr_sum / max(1, n_frames)
-    avg_rms = sum(energies) / max(1, len(energies))
-    peak_rms = max(energies) or 1e-6
+    try:
+        import numpy as np  # type: ignore
+    except Exception:
+        np = None  # type: ignore
+
+    if np is not None:
+        arr = np.frombuffer(raw_pcm, dtype=np.int16)
+        total_samples = int(arr.size)
+        if total_samples < sr:
+            raise RuntimeError("音檔太短（不足 1 秒），無法分析。")
+        duration_sec = round(total_samples / sr, 1)
+        n_frames = total_samples // hop
+        frames = arr[: n_frames * hop].reshape(n_frames, hop).astype(np.float32)
+        energies_arr = np.sqrt(np.mean(frames * frames, axis=1)) / 32768.0
+        energies = energies_arr.tolist()
+        signs = frames >= 0
+        avg_zcr = float(np.mean(signs[:, 1:] != signs[:, :-1]))
+        avg_rms = float(np.mean(energies_arr)) if n_frames else 0.0
+        peak_rms = float(np.max(energies_arr)) if n_frames else 1e-6
+        if peak_rms <= 0:
+            peak_rms = 1e-6
+
+        onset_arr = np.maximum(0.0, np.diff(energies_arr)) if n_frames > 1 else np.zeros(1, dtype=np.float32)
+        max_odf = min(int(onset_arr.size), int(90 * fps))
+        odf_arr = onset_arr[:max_odf]
+        best_lag = min_lag
+        best_score = -1.0
+        upper_lag = min(max_lag + 1, int(odf_arr.size) // 2)
+        for lag in range(min_lag, upper_lag):
+            score = float(np.dot(odf_arr[:-lag], odf_arr[lag:]))
+            if score > best_score:
+                best_score = score
+                best_lag = lag
+    else:
+        pcm = array.array("h")
+        pcm.frombytes(raw_pcm)
+        total_samples = len(pcm)
+        if total_samples < sr:
+            raise RuntimeError("音檔太短（不足 1 秒），無法分析。")
+        duration_sec = round(total_samples / sr, 1)
+
+        energies = []
+        zcr_sum = 0.0
+        n_frames = total_samples // hop
+        for i in range(n_frames):
+            base = i * hop
+            s2 = 0.0
+            zc = 0
+            prev = pcm[base]
+            for j in range(1, hop):
+                v = pcm[base + j]
+                s2 += v * v
+                if (v >= 0) != (prev >= 0):
+                    zc += 1
+                prev = v
+            energies.append(math.sqrt(s2 / hop) / 32768.0)
+            zcr_sum += zc / hop
+
+        avg_zcr = zcr_sum / max(1, n_frames)
+        avg_rms = sum(energies) / max(1, len(energies))
+        peak_rms = max(energies) or 1e-6
+
+        onset = [max(0.0, energies[i] - energies[i - 1]) for i in range(1, len(energies))]
+        max_odf = min(len(onset), int(90 * fps))
+        odf = onset[:max_odf]
+        best_lag = min_lag
+        best_score = -1.0
+        for lag in range(min_lag, min(max_lag + 1, len(odf) // 2)):
+            acc = 0.0
+            limit = len(odf) - lag
+            for i in range(0, limit, 2):
+                acc += odf[i] * odf[i + lag]
+            if acc > best_score:
+                best_score = acc
+                best_lag = lag
 
     seg_len = max(1, len(energies) // 8)
     raw_segs = []
@@ -557,23 +662,6 @@ def analyze_audio_bytes(audio_bytes: bytes, filename: str = "reference.mp3") -> 
         raw_segs.append(sum(chunk) / max(1, len(chunk)))
     max_seg = max(raw_segs) or 1e-6
     energy_curve = [max(1, min(10, int(round((v / max_seg) * 9)) + 1)) for v in raw_segs]
-
-    onset = [max(0.0, energies[i] - energies[i - 1]) for i in range(1, len(energies))]
-    max_odf = min(len(onset), int(90 * (sr / hop)))
-    odf = onset[:max_odf]
-    fps = sr / hop
-    min_lag = int(fps * 60.0 / 186.0)
-    max_lag = int(fps * 60.0 / 64.0)
-    best_lag = min_lag
-    best_score = -1.0
-    for lag in range(min_lag, min(max_lag + 1, len(odf) // 2)):
-        acc = 0.0
-        limit = len(odf) - lag
-        for i in range(0, limit, 2):
-            acc += odf[i] * odf[i + lag]
-        if acc > best_score:
-            best_score = acc
-            best_lag = lag
 
     bpm_est = theory.clamp_bpm(round(60.0 * fps / max(1, best_lag)))
 
@@ -598,19 +686,24 @@ def analyze_audio_bytes(audio_bytes: bytes, filename: str = "reference.mp3") -> 
 
     avoid = ["fast double-kick drums", "aggressive heavy metal shouting"] if bpm_est < 95 else []
     stem = Path(filename or "reference").stem
+    probed_title = tags.get("title") or stem
+    probed_artist = tags.get("artist") or ""
+    probed_work = tags.get("album") or f"本機音檔分析（{duration_sec} 秒）"
+    probed_era = _year_to_era(tags.get("date") or "")
+    genre_note = f" 內嵌曲風標籤：{tags['genre']}。" if tags.get("genre") else ""
 
     return {
-        "title": stem,
-        "work": f"本機音檔分析（{duration_sec} 秒）",
-        "artist": "",
-        "era": "其他",
+        "title": probed_title,
+        "work": probed_work,
+        "artist": probed_artist,
+        "era": probed_era,
         "role": "單曲",
         "bpm": bpm_est,
         "key": "未偵測",
         "time_signature": "4/4",
         "duration_sec": duration_sec,
         "energy_curve": energy_curve,
-        "mood_summary": f"實測約 {bpm_est} BPM（{tempo_zh}），{tone_zh}，{dyn_zh}。",
+        "mood_summary": f"實測約 {bpm_est} BPM（{tempo_zh}），{tone_zh}，{dyn_zh}。{genre_note}".strip(),
         "style_traits": f"{tempo_en}, {tone_en}, dynamic arc matching reference energy curve {energy_curve}.",
         "avoid": avoid,
         "source": "audio_analyzed",

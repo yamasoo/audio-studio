@@ -484,6 +484,68 @@
     const sSearchIn = h("input", { type: "search", placeholder: "搜尋風格卡…", style: "max-width:240px" });
     sSearchIn.oninput = () => { styleQuery = sSearchIn.value.trim().toLowerCase(); paintStyles(); };
 
+    function openCreateStyleModal() {
+      const nameIn = h("input", { type: "text", placeholder: "例如：深夜昭和爵士搖滾" });
+      const enIn = h("input", { type: "text", placeholder: "例如：Late-Night Showa Jazz Rock" });
+      const catIn = h("input", { type: "text", value: "自訂風格", placeholder: "分類名稱" });
+      const bpmMinIn = h("input", { type: "number", value: "100", min: "40", max: "240" });
+      const bpmMaxIn = h("input", { type: "number", value: "130", min: "40", max: "240" });
+      const instIn = h("input", { type: "text", placeholder: "用逗號分隔樂器（英文佳，例：upright bass, brushed drums, warm brass）" });
+      const vibeIn = h("input", { type: "text", placeholder: "用逗號分隔氛圍關鍵字（例：smoky, nostalgic, melancholic）" });
+      const avoidIn = h("input", { type: "text", placeholder: "用逗號分隔要避開的元素（選填）" });
+      const sumIn = h("textarea", { rows: "2", placeholder: "一句白話說明這張風格卡的聽感…" });
+
+      FE.modal({
+        title: "＋ 新增自訂風格積木卡",
+        wide: true,
+        body: h("div", {}, [
+          h("div", { class: "as-grid2" }, [
+            h("label", { class: "f" }, [h("span", {}, "風格卡名稱"), nameIn]),
+            h("label", { class: "f" }, [h("span", {}, "英文名稱（給 AI 參考）"), enIn]),
+          ]),
+          h("div", { class: "as-grid3" }, [
+            h("label", { class: "f" }, [h("span", {}, "分類"), catIn]),
+            h("label", { class: "f" }, [h("span", {}, "BPM 下限"), bpmMinIn]),
+            h("label", { class: "f" }, [h("span", {}, "BPM 上限"), bpmMaxIn]),
+          ]),
+          h("label", { class: "f" }, [h("span", {}, "主要樂器（逗號分隔）"), instIn]),
+          h("label", { class: "f" }, [h("span", {}, "情緒／氛圍關鍵字（逗號分隔）"), vibeIn]),
+          h("label", { class: "f" }, [h("span", {}, "避開元素（逗號分隔，選填）"), avoidIn]),
+          h("label", { class: "f" }, [h("span", {}, "白話聽感摘要"), sumIn]),
+        ]),
+        foot: (close) => [
+          h("button", { class: "btn", type: "button", onclick: () => close() }, "取消"),
+          h("button", {
+            class: "btn btn-primary",
+            type: "button",
+            onclick: async () => {
+              const nm = nameIn.value.trim();
+              if (!nm) { AS.toast("請輸入風格卡名稱", "warn"); return; }
+              const splitCsv = (s) => s.split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+              try {
+                await FE.api("/api/styles", {
+                  method: "POST",
+                  body: {
+                    name: nm,
+                    en_name: enIn.value.trim() || nm,
+                    category: catIn.value.trim() || "自訂風格",
+                    bpm: [Number(bpmMinIn.value) || 100, Number(bpmMaxIn.value) || 130],
+                    instruments: splitCsv(instIn.value),
+                    vibes: splitCsv(vibeIn.value),
+                    avoid: splitCsv(avoidIn.value),
+                    summary: sumIn.value.trim(),
+                  },
+                });
+                close();
+                AS.toast(`已新增自訂風格卡「${nm}」`, "ok");
+                AS.renderLibrary(view);
+              } catch (err) { AS.fail(err); }
+            },
+          }, "建立風格卡"),
+        ],
+      });
+    }
+
     function paintStyles() {
       const list = cards.filter((c) => {
         if (curCat !== "全部" && c.category !== curCat) return false;
@@ -494,12 +556,28 @@
         ...list.map((c) => h("div", { class: "as-card" }, [
           h("div", { class: "as-row" }, [
             h("strong", { class: "as-grow" }, c.name),
+            c.source === "custom" ? h("span", { class: "badge b-ok" }, "自訂") : null,
             h("span", { class: "badge" }, `${(c.bpm || [90, 130])[0]}–${(c.bpm || [90, 130])[1]} BPM`),
           ]),
           h("div", { class: "small muted" }, `${c.category} · ${c.en_name}`),
           h("div", { class: "small" }, c.summary || ""),
           h("div", { class: "as-row as-mt" }, [
             h("button", { class: "btn btn-sm btn-primary", type: "button", onclick: () => AS.openCreateModal && AS.openCreateModal({ title: c.name + " 原創曲", style_ids: [c.id] }) }, "用這張卡開新歌"),
+            h("span", { class: "as-grow" }),
+            c.source === "custom"
+              ? h("button", {
+                  class: "btn btn-sm btn-ghost",
+                  type: "button",
+                  onclick: async () => {
+                    if (!(await AS.confirm(`確定刪除自訂風格卡「${c.name}」？`, { title: "刪除風格卡", okText: "刪除", danger: true }))) return;
+                    try {
+                      await FE.api(`/api/styles/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+                      AS.toast(`已刪除風格卡「${c.name}」`, "ok");
+                      AS.renderLibrary(view);
+                    } catch (err) { AS.fail(err); }
+                  },
+                }, "🗑 刪除")
+              : null,
           ]),
         ]))
       );
@@ -519,8 +597,9 @@
       FE.section(`風格積木卡庫（共 ${cards.length} 張，含 ComfyUI 詞庫）`, { color: "accent" }, [
         h("div", { class: "as-row as-mb" }, [
           sSearchIn,
+          h("button", { class: "btn btn-sm btn-primary", type: "button", onclick: openCreateStyleModal }, "＋ 新增自訂風格卡"),
           h("button", {
-            class: "btn btn-sm btn-primary", type: "button",
+            class: "btn btn-sm", type: "button",
             onclick: async () => {
               try {
                 const res = await FE.api("/api/styles/gacha", { method: "POST", body: { mode: "mashup" } });
@@ -581,7 +660,7 @@
             h("button", {
               class: "btn btn-sm btn-ghost", type: "button",
               onclick: async () => {
-                if (!confirm(`確定刪除《${r.title}》？`)) return;
+                if (!(await AS.confirm(`確定刪除《${r.title}》？`, { title: "刪除參考曲", okText: "刪除", danger: true }))) return;
                 try {
                   await FE.api("/api/references/" + encodeURIComponent(r.id), { method: "DELETE" });
                   focusedId = "";
@@ -642,7 +721,7 @@
                   class: "as-x", type: "button", title: "刪除自建包", "aria-label": `刪除曲庫包 ${p.name}`,
                   onclick: async (e) => {
                     e.stopPropagation();
-                    if (!confirm(`確定刪除整個曲庫包「${p.name}」？`)) return;
+                    if (!(await AS.confirm(`確定刪除整個曲庫包「${p.name}」？`, { title: "刪除曲庫包", okText: "刪除", danger: true }))) return;
                     try {
                       await FE.api(`/api/ref-packs/${encodeURIComponent(p.id)}`, { method: "DELETE" });
                       if (flt.pack_id === p.id) flt.pack_id = "";

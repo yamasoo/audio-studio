@@ -75,7 +75,7 @@
               FE.modal({
                 title: `設定 ${p.name || p.id} API Key（存入系統 Keyring）`,
                 body: h("div", {}, [
-                  h("p", { class: "small muted" }, "Audio Studio 會自動讀取環境變數與 Novel Studio / Manga Studio / Chat Studio 已存於 Windows 認證管理員（Keyring）的金鑰；這裡可另行儲存或覆寫。"),
+                  h("p", { class: "small muted" }, "Audio Studio 會依序讀取白名單環境變數與本程式在 Windows 認證管理員（Keyring / audio-studio）儲存的金鑰；這裡可另行儲存或覆寫。"),
                   h("label", { class: "f" }, [h("span", {}, p.key_env), kIn]),
                 ]),
                 foot: (close) => [
@@ -130,9 +130,10 @@
 
     // ── 本機 Basalt 引擎 ──
     const bCfg = c.basalt || {};
-    const bBinIn = h("input", { type: "text", value: bCfg.bin || "" });
-    const bPortIn = h("input", { type: "number", value: String(bCfg.port || 8080) });
-    const bArgsIn = h("input", { type: "text", value: bCfg.args || "" });
+    const lockedTip = "基於安全限制，此欄位不可透過網頁修改，請直接編輯本機 config.json";
+    const bBinIn = h("input", { type: "text", value: bCfg.bin || "", readOnly: true, disabled: true, title: lockedTip });
+    const bPortIn = h("input", { type: "number", value: String(bCfg.port || 8080), readOnly: true, disabled: true, title: lockedTip });
+    const bArgsIn = h("input", { type: "text", value: bCfg.args || "", readOnly: true, disabled: true, title: lockedTip });
     const bIdleIn = h("input", { type: "number", min: "0", max: "120", value: String(bCfg.idle_unload_minutes ?? 10) });
     const bFreeComfyBox = h("input", { type: "checkbox", checked: bCfg.auto_free_comfy_on_start !== false });
     const bStopOnRenderBox = h("input", { type: "checkbox", checked: bCfg.auto_stop_on_comfy_render !== false });
@@ -241,17 +242,20 @@
       h("option", { value: "acestep", selected: cmf.default_engine === "acestep" }, "ACE-Step 1.5"),
     ]);
     const cmfAutoBox = h("input", { type: "checkbox", checked: cmf.auto_start !== false });
-    const cmfDirIn = h("input", { type: "text", value: cmf.dir || "I:\\ComfyUI" });
-    const cmfPyIn = h("input", { type: "text", value: cmf.python || "I:\\ComfyUI\\venv\\Scripts\\python.exe" });
-    const cmfArgsIn = h("input", { type: "text", value: cmf.launch_args || "--disable-smart-memory --use-sage-attention --output-directory E:/output/" });
+    const cmfDirIn = h("input", { type: "text", value: cmf.dir || "", readOnly: true, disabled: true, title: lockedTip });
+    const cmfPyIn = h("input", { type: "text", value: cmf.python || "", readOnly: true, disabled: true, title: lockedTip });
+    const cmfArgsIn = h("input", { type: "text", value: cmf.launch_args || "", readOnly: true, disabled: true, title: lockedTip });
     const cmfOut = h("div", { class: "small muted as-mt" }, "");
 
-    const y2CkptIn = h("input", { type: "text", value: y2.ckpt_name || "" });
+    const dlY2Ckpt = h("datalist", { id: "as-y2-ckpt-list" });
+    const dlAceUnet = h("datalist", { id: "as-ace-unet-list" });
+    const audioDetectOut = h("div", { class: "small muted" }, "");
+    const y2CkptIn = h("input", { type: "text", list: "as-y2-ckpt-list", value: y2.ckpt_name || "", placeholder: "點上方偵測可下拉選擇" });
     const y2StepsIn = h("input", { type: "number", value: String(y2.steps || 32) });
     const y2DurIn = h("input", { type: "number", value: String(y2.max_duration || 240) });
     const y2AbcBox = h("input", { type: "checkbox", checked: y2.abc_planning !== false });
 
-    const aceUnetIn = h("input", { type: "text", value: ace.unet_name || "" });
+    const aceUnetIn = h("input", { type: "text", list: "as-ace-unet-list", value: ace.unet_name || "", placeholder: "點上方偵測可下拉選擇" });
     const aceStepsIn = h("input", { type: "number", value: String(ace.steps || 30) });
     const aceDurIn = h("input", { type: "number", value: String(ace.duration || 180) });
 
@@ -309,10 +313,11 @@
             }, "⏹ 停止 AS 開啟的 Basalt（釋放 VRAM）"),
           ]),
           h("div", { class: "as-grid3 as-mt" }, [
-            h("label", { class: "f" }, [h("span", {}, "basalt.exe 路徑"), bBinIn]),
-            h("label", { class: "f" }, [h("span", {}, "連接埠"), bPortIn]),
-            h("label", { class: "f" }, [h("span", {}, "啟動參數"), bArgsIn]),
+            h("label", { class: "f" }, [h("span", {}, "basalt.exe 路徑（唯讀）"), bBinIn]),
+            h("label", { class: "f" }, [h("span", {}, "連接埠（唯讀）"), bPortIn]),
+            h("label", { class: "f" }, [h("span", {}, "啟動參數（唯讀）"), bArgsIn]),
           ]),
+          h("div", { class: "small muted" }, "🔒 基於本機安全限制，執行檔路徑、連接埠與啟動參數請直接編輯 config.json 修改。"),
           h("div", { class: "as-grid3 as-mt" }, [
             h("label", { class: "f" }, [h("span", {}, "閒置自動釋放 VRAM（分鐘，0=關閉）"), bIdleIn]),
             h("label", { class: "as-row small", style: "align-self:end;padding-bottom:8px" }, [bFreeComfyBox, "啟動 Basalt 前自動卸載 ComfyUI 模型"]),
@@ -369,24 +374,45 @@
             }, "⏹ 停止 ComfyUI"),
           ]),
           h("div", { class: "as-grid3 as-mt" }, [
-            h("label", { class: "f" }, [h("span", {}, "ComfyUI 目錄"), cmfDirIn]),
-            h("label", { class: "f" }, [h("span", {}, "ComfyUI Python 路徑"), cmfPyIn]),
-            h("label", { class: "f" }, [h("span", {}, "啟動參數"), cmfArgsIn]),
+            h("label", { class: "f" }, [h("span", {}, "ComfyUI 目錄（唯讀）"), cmfDirIn]),
+            h("label", { class: "f" }, [h("span", {}, "ComfyUI Python 路徑（唯讀）"), cmfPyIn]),
+            h("label", { class: "f" }, [h("span", {}, "啟動參數（唯讀）"), cmfArgsIn]),
           ]),
+          h("div", { class: "small muted" }, "🔒 基於本機安全限制，ComfyUI 目錄、Python 與啟動參數請直接編輯 config.json 修改。"),
         ]),
-        FE.section("YuE2 參數", { color: "ok" }, [
-          h("div", { class: "as-grid3" }, [
-            h("label", { class: "f" }, [h("span", {}, "Checkpoint 檔名"), y2CkptIn]),
-            h("label", { class: "f" }, [h("span", {}, "Steps"), y2StepsIn]),
-            h("label", { class: "f" }, [h("span", {}, "最長秒數"), y2DurIn]),
+        FE.section("YuE2 與 ACE-Step 1.5 音訊引擎參數", { color: "ok", sub: "可先點「🔍 讀取 ComfyUI 音訊模型清單」從下拉選單挑選 Checkpoint 與 UNET" }, [
+          dlY2Ckpt, dlAceUnet,
+          h("div", { class: "as-row as-mb" }, [
+            h("button", {
+              class: "btn btn-sm btn-primary",
+              type: "button",
+              onclick: async () => {
+                audioDetectOut.textContent = "正在從 ComfyUI 讀取 Checkpoint / UNET 清單…";
+                try {
+                  const res = await FE.api("/api/comfy/audio/detect", { method: "POST", body: { url: cmfUrlIn.value.trim() } });
+                  const av = res.available || {};
+                  fillDatalist(dlY2Ckpt, av.ckpts);
+                  fillDatalist(dlAceUnet, av.unets);
+                  if (!y2CkptIn.value.trim() && res.yue2_ckpt) y2CkptIn.value = res.yue2_ckpt;
+                  if (!aceUnetIn.value.trim() && res.acestep_unet) aceUnetIn.value = res.acestep_unet;
+                  audioDetectOut.textContent = `✓ 已載入音訊清單：Checkpoint ${(av.ckpts || []).length} 個、UNET ${(av.unets || []).length} 個（點下方輸入框即可下拉選擇）`;
+                } catch (err) {
+                  audioDetectOut.textContent = "✗ " + (err.detail || err.message || err);
+                }
+              },
+            }, "🔍 讀取 ComfyUI 音訊模型清單"),
           ]),
-          h("label", { class: "as-row small" }, [y2AbcBox, "預設開啟 ABC 樂譜規劃（強烈建議開啟，旋律更有結構）"]),
-        ]),
-        FE.section("ACE-Step 1.5 參數", { color: "ok" }, [
+          audioDetectOut,
+          h("div", { class: "as-grid3 as-mt" }, [
+            h("label", { class: "f" }, [h("span", {}, "YuE2 Checkpoint 檔名"), y2CkptIn]),
+            h("label", { class: "f" }, [h("span", {}, "YuE2 Steps"), y2StepsIn]),
+            h("label", { class: "f" }, [h("span", {}, "YuE2 最長秒數"), y2DurIn]),
+          ]),
+          h("label", { class: "as-row small as-mb" }, [y2AbcBox, "預設開啟 ABC 樂譜規劃（強烈建議開啟，旋律更有結構）"]),
           h("div", { class: "as-grid3" }, [
-            h("label", { class: "f" }, [h("span", {}, "UNET 檔名"), aceUnetIn]),
-            h("label", { class: "f" }, [h("span", {}, "Steps"), aceStepsIn]),
-            h("label", { class: "f" }, [h("span", {}, "長度（秒）"), aceDurIn]),
+            h("label", { class: "f" }, [h("span", {}, "ACE-Step 1.5 UNET 檔名"), aceUnetIn]),
+            h("label", { class: "f" }, [h("span", {}, "ACE-Step Steps"), aceStepsIn]),
+            h("label", { class: "f" }, [h("span", {}, "ACE-Step 長度（秒）"), aceDurIn]),
           ]),
         ]),
         FE.section("MOSS-Image / MOSS-ALT 專輯封面模型與 LoRA（對齊 Novel Studio）", { color: "accent", sub: "先點「讀取 ComfyUI 清單」即可從下拉選單自由挑選 UNET、CLIP、VAE 與任意多個 LoRA" }, [
@@ -516,9 +542,6 @@
           stage_providers: nextStages,
           basalt: {
             ...bCfg,
-            bin: bBinIn.value.trim(),
-            port: Number(bPortIn.value) || 8080,
-            args: bArgsIn.value.trim(),
             idle_unload_minutes: Math.max(0, Number(bIdleIn.value) || 0),
             auto_free_comfy_on_start: bFreeComfyBox.checked,
             auto_stop_on_comfy_render: bStopOnRenderBox.checked,
@@ -528,9 +551,6 @@
             url: cmfUrlIn.value.trim(),
             default_engine: cmfEngSel.value,
             auto_start: cmfAutoBox.checked,
-            dir: cmfDirIn.value.trim(),
-            python: cmfPyIn.value.trim(),
-            launch_args: cmfArgsIn.value.trim(),
             yue2: {
               ...y2,
               ckpt_name: y2CkptIn.value.trim(),

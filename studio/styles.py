@@ -13,7 +13,13 @@ from . import config
 
 DATA_DIR = config.ROOT / "data"
 STYLES_PATH = DATA_DIR / "styles.json"
-DEFAULT_COMFY_PROMPT_DATA = Path(r"I:\ComfyUI\custom_nodes\comfyui-AI-Music-prompts\prompt_data.py")
+
+
+def _default_comfy_prompt_data() -> Path | None:
+    cdir = ((config.load().get("comfy") or {}).get("dir") or "").strip()
+    if not cdir:
+        return None
+    return Path(cdir) / "custom_nodes" / "comfyui-AI-Music-prompts" / "prompt_data.py"
 
 FEATURED_CARDS: list[dict[str, Any]] = [
     {
@@ -192,10 +198,10 @@ def _extract_dict_literals_from_py(src: Path, names: tuple[str, ...]) -> dict[st
 
 def import_from_comfy_prompt_data(py_path: Path | None = None) -> dict[str, Any]:
     """從使用者 ComfyUI 的 prompt_data.py 以安全 AST 解析 GENRE_DATA 與 MOOD_DATA（不執行外部程式碼）。"""
-    src = py_path or DEFAULT_COMFY_PROMPT_DATA
+    src = py_path or _default_comfy_prompt_data()
     genres_out: list[dict[str, Any]] = []
     moods_out: list[dict[str, Any]] = []
-    if not src.is_file():
+    if not src or not src.is_file():
         return {"genres": genres_out, "moods": moods_out, "source_found": False}
 
     extracted = _extract_dict_literals_from_py(src, ("GENRE_DATA", "MOOD_DATA"))

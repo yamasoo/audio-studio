@@ -172,12 +172,59 @@ class TestE2ESmoke(unittest.TestCase):
                 self.assertEqual(fa.status_code, 200)
                 self.assertEqual(fa.content, b"FAKE_MASTER_FLAC")
 
+                # 候選快照回溯：改寫歌詞後一鍵回溯 master 的 lyrics_snapshot
+                self.client.put(f"/api/songs/{sid}/lyrics", json={"lyrics": "[Verse]\n暫時改掉的歌詞"}, headers=self.headers)
+                snap_res = self.client.post(f"/api/songs/{sid}/candidates/{master['id']}/restore-snapshot", headers=self.headers)
+                self.assertEqual(snap_res.status_code, 200)
+                self.assertIn("正式定稿快照歌詞", snap_res.json()["song"]["lyrics"])
+
                 ex = self.client.get(f"/api/songs/{sid}/export?format=flac")
                 self.assertEqual(ex.status_code, 200)
                 self.assertEqual(ex.headers.get("x-export-source"), "final")
                 with zipfile.ZipFile(io.BytesIO(ex.content), "r") as zf:
                     lyr_name = next(n for n in zf.namelist() if n.endswith("_lyrics.txt"))
                     self.assertIn("正式定稿快照歌詞", zf.read(lyr_name).decode("utf-8"))
+
+                # 封面回收桶生命週期：新增封面 → 刪除進回收桶 → 列出 → 還原
+                cov = project.add_cover(
+                    sid, b"\x89PNG\r\n\x1a\nFAKE_COVER", ".png",
+                    {"aspect": "1:1", "style_preset": "anime_poster"},
+                    cfg=fake_cfg,
+                )
+                del_cov = self.client.delete(f"/api/songs/{sid}/covers/{cov['id']}", headers=self.headers)
+                self.assertEqual(del_cov.status_code, 200)
+
+                tr_cov = self.client.get(f"/api/songs/{sid}/trash/covers")
+                self.assertEqual(tr_cov.status_code, 200)
+                self.assertEqual(len(tr_cov.json()["items"]), 1)
+                self.assertEqual(tr_cov.json()["items"][0]["id"], cov["id"])
+
+                res_cov = self.client.post(f"/api/songs/{sid}/trash/covers/{cov['id']}/restore", headers=self.headers)
+                self.assertEqual(res_cov.status_code, 200)
+                self.assertEqual(res_cov.json()["cover"]["id"], cov["id"])
+
+                # 歌曲複製分支與外部 Demo 上傳驗證
+                dup = self.client.post(f"/api/songs/{sid}/duplicate", json={"title": "E2E 破曉行軍分支"}, headers=self.headers)
+                self.assertEqual(dup.status_code, 200)
+                dup_id = dup.json()["song"]["meta"]["id"]
+                self.assertEqual(dup.json()["song"]["meta"]["forked_from"], sid)
+                self.assertEqual(len(dup.json()["song"]["candidates"]), 0)
+
+                up_demo = self.client.post(
+                    f"/api/songs/{dup_id}/upload-demo",
+                    content=b"FAKE_UPLOAD_DEMO",
+                    headers={**self.headers, "X-Filename": "my_hum.wav"},
+                )
+                self.assertEqual(up_demo.status_code, 200)
+                self.assertEqual(up_demo.json()["candidate"]["engine"], "upload")
+                self.assertEqual(up_demo.json()["song"]["meta"]["locked_draft_id"], up_demo.json()["candidate"]["id"])
+                self.client.delete(f"/api/songs/{dup_id}", headers=self.headers)
+                for _ti in self.client.get("/api/trash/songs").json().get("items", []):
+                    self.client.delete(f"/api/trash/songs/{_ti['trash_id']}", headers=self.headers)
+
+                # 設定欄位白名單驗證：含 language 的設定可正常通過 sanitize_config_update
+                sanitized = config.sanitize_config_update({**fake_cfg, "language": "zh-TW"})
+                self.assertEqual(sanitized.get("language"), "zh-TW")
 
                 # 歌曲回收桶完整生命週期：軟刪除 → 列出 → 還原 → 再軟刪 → 永久刪除
                 ds = self.client.delete(f"/api/songs/{sid}", headers=self.headers)

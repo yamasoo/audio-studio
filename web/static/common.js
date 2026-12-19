@@ -20,6 +20,37 @@
     AS.toast("⚠ " + msg, "err", 8500);
   };
 
+  /** 統一確認對話框（以 FE.modal 取代瀏覽器原生 confirm） */
+  AS.confirm = function (message, opts) {
+    const o = opts || {};
+    if (!window.FE || typeof FE.modal !== "function") {
+      return Promise.resolve(window.confirm(message));
+    }
+    const h = FE.h;
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (val, close) => {
+        if (settled) return;
+        settled = true;
+        if (typeof close === "function") close();
+        resolve(!!val);
+      };
+      FE.modal({
+        title: o.title || "請確認",
+        body: h("p", { style: "margin:0;line-height:1.6" }, String(message || "")),
+        onClose: () => { if (!settled) { settled = true; resolve(false); } },
+        foot: (close) => [
+          h("button", { class: "btn", type: "button", onclick: () => done(false, close) }, o.cancelText || "取消"),
+          h("button", {
+            class: "btn " + (o.danger ? "btn-danger" : "btn-primary"),
+            type: "button",
+            onclick: () => done(true, close),
+          }, o.okText || "確定"),
+        ],
+      });
+    });
+  };
+
   /** UX-04：統一載入失敗錯誤畫面（含重試與回首頁，不讓畫面永遠停在「載入中…」） */
   AS.renderLoadError = function (view, err, retryFn) {
     AS.fail(err);
@@ -55,33 +86,6 @@
     ["ja", "日文"],
     ["en", "英文"],
     ["instrumental", "純器樂（無人聲）"],
-  ];
-
-  AS.INSPIRATIONS = [
-    {
-      label: "機戰動畫 OP（Muv-Luv 風）",
-      title: "破曉蒼穹的誓言",
-      lang: "ja",
-      brief: "像 Muv-Luv OP 那種悲壯又極度熱血的日本機戰動畫主題曲。開頭用急促史詩弦樂切入失真電吉他，主歌壓抑帶著絕望與宿命感，導歌急升堆疊，副歌女聲高亢爆發唱出明知會犧牲仍要出擊的決心。",
-    },
-    {
-      label: "北韓進行曲 × 菜市場罵街",
-      title: "蔥價保衛戰進行曲",
-      lang: "zh-TW",
-      brief: "北韓莊嚴閱兵進行曲風格（銅管號角、軍鼓、手風琴、氣勢磅礴的男女大合唱），但歌詞一本正經地講一個菜市場老太婆發現青蔥漲價五塊錢，當場氣到指著菜販罵街、號召全市場婆婆媽媽抵制的荒謬故事，反差感拉滿！",
-    },
-    {
-      label: "賽博龐克深夜孤獨感",
-      title: "雨夜霓虹末班車",
-      lang: "zh-TW",
-      brief: "下著雨的深夜賽博龐克都市，復古合成器波（Synthwave）搭配低沉貝斯與微沙啞人聲，副歌帶點迷幻與釋懷，寫下班搭末班車看著車窗霓虹倒影的心情。",
-    },
-    {
-      label: "史詩奇幻 Boss 戰配樂",
-      title: "灰燼王座的審判",
-      lang: "instrumental",
-      brief: "魂系奇幻遊戲最終 Boss 戰配樂，純器樂搭配無字拉丁語風格莊嚴合唱，前段詭譎壓迫、中段管風琴與定音鼓推進、後段交響銅管全面爆發。",
-    },
   ];
 
   /** 啟動背景任務並等待完成（同步顯示於右側 fekit 任務面板） */

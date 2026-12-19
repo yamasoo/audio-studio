@@ -2,10 +2,14 @@
 """ComfyUI 音訊渲染橋接：支援 YuE2（含 ABC 樂譜規劃）與 ACE-Step 1.5。"""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import random
 import shlex
+import socket
+import struct
 import subprocess
 import threading
 import time
@@ -90,9 +94,11 @@ def ensure_started(comfy_cfg: dict[str, Any], on_poll: Callable[[], None] | None
         return comfy_status(comfy_cfg)
 
     launch_cmd = (comfy_cfg.get("launch_cmd") or "").strip()
-    cdir = Path(comfy_cfg.get("dir") or r"I:\ComfyUI")
-    py_path = Path(comfy_cfg.get("python") or (cdir / "venv" / "Scripts" / "python.exe"))
-    main_py = cdir / "main.py"
+    cdir_str = (comfy_cfg.get("dir") or "").strip()
+    cdir = Path(cdir_str) if cdir_str else None
+    py_str = (comfy_cfg.get("python") or "").strip()
+    py_path = Path(py_str) if py_str else ((cdir / "venv" / "Scripts" / "python.exe") if cdir else None)
+    main_py = (cdir / "main.py") if cdir else None
     extra = shlex.split(comfy_cfg.get("launch_args") or "--listen 127.0.0.1 --port 8188", posix=False)
 
     if launch_cmd:
@@ -103,8 +109,10 @@ def ensure_started(comfy_cfg: dict[str, Any], on_poll: Callable[[], None] | None
             raise ComfyError(str(e))
         cmd = shlex.split(safe_cmd, posix=False)
     else:
+        if not cdir or not py_path or not main_py:
+            raise ComfyError("ComfyUI 未啟動，且尚未在 config.json 設定 comfy.dir 目錄。")
         if not py_path.is_file():
-            raise ComfyError(f"ComfyUI 未啟動，且找不到自動啟動用的 Python：{py_path}（請到設定頁確認 ComfyUI 路徑）。")
+            raise ComfyError(f"ComfyUI 未啟動，且找不到自動啟動用的 Python：{py_path}（請檢查 config.json 的 comfy.python）。")
         if not main_py.is_file():
             raise ComfyError(f"ComfyUI 未啟動，且找不到 main.py：{main_py}。")
         cmd = [str(py_path), str(main_py), *extra]
@@ -561,45 +569,173 @@ def _extract_audio_output(history_entry: dict[str, Any]) -> dict[str, str] | Non
     return None
 
 
+class _ComfyProgressListener:
+    """零依賴極簡 RFC 6455 WebSocket 監聽器，用來即時接收 ComfyUI KSampler 步數進度。"""
+
+    def __init__(
+        self,
+        base: str,
+        client_id: str,
+        graph: dict[str, Any],
+        on_progress: Callable[[int, int, str], None] | None,
+    ) -> None:
+        self.base = base
+        self.client_id = client_id
+        self.graph = graph
+        self.on_progress = on_progress
+        self.prompt_id: str = ""
+        self._stop = threading.Event()
+        self._sock: socket.socket | None = None
+        self._thread: threading.Thread | None = None
+        self._cur_node: str = ""
+
+    def start(self) -> None:
+        if not self.on_progress:
+            return
+        self._thread = threading.Thread(target=self._run, name="as-comfy-ws", daemon=True)
+        self._thread.start()
+
+    def close(self) -> None:
+        self._stop.set()
+        sock = self._sock
+        self._sock = None
+        if sock is not None:
+            try:
+                sock.close()
+            except Exception:
+                pass
+
+    def _recv_exact(self, sock: socket.socket, n: int) -> bytes:
+        buf = bytearray()
+        while len(buf) < n and not self._stop.is_set():
+            chunk = sock.recv(n - len(buf))
+            if not chunk:
+                raise EOFError()
+            buf.extend(chunk)
+        return bytes(buf)
+
+    def _run(self) -> None:
+        try:
+            parsed = urllib.parse.urlparse(self.base)
+            if parsed.scheme != "http":
+                return
+            host = parsed.hostname or "127.0.0.1"
+            port = parsed.port or 8188
+            path = f"/ws?clientId={urllib.parse.quote(self.client_id)}"
+            sock = socket.create_connection((host, port), timeout=5.0)
+            self._sock = sock
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            req = (
+                f"GET {path} HTTP/1.1\r\n"
+                f"Host: {host}:{port}\r\n"
+                f"Upgrade: websocket\r\n"
+                f"Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\n"
+                f"Sec-WebSocket-Version: 13\r\n\r\n"
+            )
+            sock.sendall(req.encode("ascii"))
+            hdr = b""
+            while b"\r\n\r\n" not in hdr and len(hdr) < 8192:
+                chunk = sock.recv(1024)
+                if not chunk:
+                    return
+                hdr += chunk
+            if b" 101 " not in hdr.split(b"\r\n", 1)[0]:
+                return
+            sock.settimeout(2.0)
+            while not self._stop.is_set():
+                try:
+                    head = self._recv_exact(sock, 2)
+                except socket.timeout:
+                    continue
+                opcode = head[0] & 0x0F
+                masked = (head[1] & 0x80) != 0
+                length = head[1] & 0x7F
+                if length == 126:
+                    length = struct.unpack("!H", self._recv_exact(sock, 2))[0]
+                elif length == 127:
+                    length = struct.unpack("!Q", self._recv_exact(sock, 8))[0]
+                mask_key = self._recv_exact(sock, 4) if masked else b""
+                payload = self._recv_exact(sock, length) if length else b""
+                if masked and payload:
+                    payload = bytes(b ^ mask_key[i % 4] for i, b in enumerate(payload))
+                if opcode == 0x8:
+                    break
+                if opcode != 0x1 or not payload:
+                    continue
+                try:
+                    msg = json.loads(payload.decode("utf-8", "replace"))
+                except Exception:
+                    continue
+                mtype = msg.get("type")
+                data = msg.get("data") or {}
+                pid = data.get("prompt_id") or ""
+                if self.prompt_id and pid and pid != self.prompt_id:
+                    continue
+                if mtype == "executing":
+                    nid = str(data.get("node") or "")
+                    node_obj = self.graph.get(nid) if isinstance(self.graph, dict) else None
+                    self._cur_node = str((node_obj or {}).get("class_type") or nid)
+                elif mtype == "progress" and self.on_progress:
+                    val = int(data.get("value") or 0)
+                    mx = int(data.get("max") or 0)
+                    if mx > 0:
+                        try:
+                            self.on_progress(val, mx, self._cur_node or "Sampler")
+                        except Exception:
+                            pass
+        except Exception:
+            return
+        finally:
+            self.close()
+
+
 def submit_and_wait_audio(
     base: str,
     graph: dict[str, Any],
     *,
     timeout_sec: int = 900,
     on_poll: Callable[[], None] | None = None,
+    on_progress: Callable[[int, int, str], None] | None = None,
 ) -> tuple[bytes, str]:
-    """送出 ComfyUI 任務並等待音檔回傳。"""
+    """送出 ComfyUI 任務並等待音檔回傳（附即時 WebSocket 步數進度回報）。"""
     client_id = uuid.uuid4().hex
-    res = _req(base, "/prompt", data={"prompt": graph, "client_id": client_id}, timeout=20)
-    prompt_id = res.get("prompt_id")
-    if not prompt_id:
-        raise ComfyError(f"ComfyUI 沒有回傳 prompt_id：{res}")
+    ws = _ComfyProgressListener(base, client_id, graph, on_progress)
+    ws.start()
+    try:
+        res = _req(base, "/prompt", data={"prompt": graph, "client_id": client_id}, timeout=20)
+        prompt_id = res.get("prompt_id")
+        if not prompt_id:
+            raise ComfyError(f"ComfyUI 沒有回傳 prompt_id：{res}")
+        ws.prompt_id = prompt_id
 
-    deadline = time.time() + max(60, int(timeout_sec))
-    while time.time() < deadline:
-        if on_poll:
-            try:
-                on_poll()
-            except BaseException:
-                # E4 修正：精準比對 prompt_id 後再刪佇列或中斷
-                cancel_prompt(base, prompt_id)
-                raise
-        hist = _req(base, f"/history/{prompt_id}", timeout=15)
-        entry = hist.get(prompt_id) if isinstance(hist, dict) else None
-        if isinstance(entry, dict):
-            status_obj = entry.get("status") or {}
-            if status_obj.get("status_str") == "error":
-                msgs = status_obj.get("messages") or []
-                raise ComfyError(f"ComfyUI 執行失敗：{msgs}")
-            audio_ref = _extract_audio_output(entry)
-            if audio_ref:
-                qs = urllib.parse.urlencode(audio_ref)
-                raw = _req(base, f"/view?{qs}", timeout=60, raw=True)
-                ext = "." + audio_ref["filename"].rsplit(".", 1)[-1] if "." in audio_ref["filename"] else ".flac"
-                return raw, ext
-        time.sleep(1.5)
+        deadline = time.time() + max(60, int(timeout_sec))
+        while time.time() < deadline:
+            if on_poll:
+                try:
+                    on_poll()
+                except BaseException:
+                    # E4 修正：精準比對 prompt_id 後再刪佇列或中斷
+                    cancel_prompt(base, prompt_id)
+                    raise
+            hist = _req(base, f"/history/{prompt_id}", timeout=15)
+            entry = hist.get(prompt_id) if isinstance(hist, dict) else None
+            if isinstance(entry, dict):
+                status_obj = entry.get("status") or {}
+                if status_obj.get("status_str") == "error":
+                    msgs = status_obj.get("messages") or []
+                    raise ComfyError(f"ComfyUI 執行失敗：{msgs}")
+                audio_ref = _extract_audio_output(entry)
+                if audio_ref:
+                    qs = urllib.parse.urlencode(audio_ref)
+                    raw = _req(base, f"/view?{qs}", timeout=60, raw=True)
+                    ext = "." + audio_ref["filename"].rsplit(".", 1)[-1] if "." in audio_ref["filename"] else ".flac"
+                    return raw, ext
+            time.sleep(1.5)
 
-    raise ComfyError(f"等待 ComfyUI 渲染逾時（超過 {timeout_sec} 秒）")
+        raise ComfyError(f"等待 ComfyUI 渲染逾時（超過 {timeout_sec} 秒）")
+    finally:
+        ws.close()
 
 
 # ---------------------------------------------------------------------------
@@ -655,6 +791,27 @@ def guess_moss_models(base: str) -> dict[str, Any]:
             "loras": loras,
             "samplers": samplers or ["euler", "er_sde", "dpmpp_2m", "uni_pc"],
             "schedulers": schedulers or ["simple", "sgm_uniform", "normal", "beta"],
+        },
+    }
+
+
+def guess_audio_models(base: str) -> dict[str, Any]:
+    """從 ComfyUI /object_info 自動偵測 YuE2 與 ACE-Step 1.5 可用模型清單。"""
+    ckpts = _list_node_choices(base, "CheckpointLoaderSimple", "ckpt_name")
+    unets = _list_node_choices(base, "UNETLoader", "unet_name")
+    clips = _list_node_choices(base, "DualCLIPLoader", "clip_name1") or _list_node_choices(base, "CLIPLoader", "clip_name")
+    vaes = _list_node_choices(base, "VAELoader", "vae_name")
+    return {
+        "yue2_ckpt": _pick_model_match(ckpts, ("yue2_3b", "yue2", "yue")),
+        "acestep_unet": _pick_model_match(unets, ("acestep_v1.5", "acestep", "ace_step", "ace-step")),
+        "acestep_clip1": _pick_model_match(clips, ("qwen_0.6b_ace", "ace15")),
+        "acestep_clip2": _pick_model_match(clips, ("qwen_1.7b_ace", "ace15")),
+        "acestep_vae": _pick_model_match(vaes, ("ace_1.5_vae", "ace_vae", "ace")),
+        "available": {
+            "ckpts": ckpts,
+            "unets": unets,
+            "clips": clips,
+            "vaes": vaes,
         },
     }
 
@@ -805,35 +962,42 @@ def submit_and_wait_image(
     *,
     timeout_sec: int = 360,
     on_poll: Callable[[], None] | None = None,
+    on_progress: Callable[[int, int, str], None] | None = None,
 ) -> tuple[bytes, str]:
-    """送出 ComfyUI MOSS-Image 任務並等待成品圖片回傳。"""
+    """送出 ComfyUI MOSS-Image 任務並等待成品圖片回傳（附即時 WebSocket 步數進度回報）。"""
     client_id = uuid.uuid4().hex
-    res = _req(base, "/prompt", data={"prompt": graph, "client_id": client_id}, timeout=20)
-    prompt_id = res.get("prompt_id")
-    if not prompt_id:
-        raise ComfyError(f"ComfyUI 沒有回傳 prompt_id：{res}")
+    ws = _ComfyProgressListener(base, client_id, graph, on_progress)
+    ws.start()
+    try:
+        res = _req(base, "/prompt", data={"prompt": graph, "client_id": client_id}, timeout=20)
+        prompt_id = res.get("prompt_id")
+        if not prompt_id:
+            raise ComfyError(f"ComfyUI 沒有回傳 prompt_id：{res}")
+        ws.prompt_id = prompt_id
 
-    deadline = time.time() + max(60, int(timeout_sec))
-    while time.time() < deadline:
-        if on_poll:
-            try:
-                on_poll()
-            except BaseException:
-                cancel_prompt(base, prompt_id)
-                raise
-        hist = _req(base, f"/history/{prompt_id}", timeout=15)
-        entry = hist.get(prompt_id) if isinstance(hist, dict) else None
-        if isinstance(entry, dict):
-            status_obj = entry.get("status") or {}
-            if status_obj.get("status_str") == "error":
-                msgs = status_obj.get("messages") or []
-                raise ComfyError(f"ComfyUI MOSS-Image 出圖失敗：{msgs}")
-            img_ref = _extract_image_output(entry)
-            if img_ref:
-                qs = urllib.parse.urlencode(img_ref)
-                raw = _req(base, f"/view?{qs}", timeout=60, raw=True)
-                ext = "." + img_ref["filename"].rsplit(".", 1)[-1] if "." in img_ref["filename"] else ".png"
-                return raw, ext
-        time.sleep(1.2)
+        deadline = time.time() + max(60, int(timeout_sec))
+        while time.time() < deadline:
+            if on_poll:
+                try:
+                    on_poll()
+                except BaseException:
+                    cancel_prompt(base, prompt_id)
+                    raise
+            hist = _req(base, f"/history/{prompt_id}", timeout=15)
+            entry = hist.get(prompt_id) if isinstance(hist, dict) else None
+            if isinstance(entry, dict):
+                status_obj = entry.get("status") or {}
+                if status_obj.get("status_str") == "error":
+                    msgs = status_obj.get("messages") or []
+                    raise ComfyError(f"ComfyUI MOSS-Image 出圖失敗：{msgs}")
+                img_ref = _extract_image_output(entry)
+                if img_ref:
+                    qs = urllib.parse.urlencode(img_ref)
+                    raw = _req(base, f"/view?{qs}", timeout=60, raw=True)
+                    ext = "." + img_ref["filename"].rsplit(".", 1)[-1] if "." in img_ref["filename"] else ".png"
+                    return raw, ext
+            time.sleep(1.2)
 
-    raise ComfyError(f"等待 MOSS-Image 出圖逾時（超過 {timeout_sec} 秒）")
+        raise ComfyError(f"等待 MOSS-Image 出圖逾時（超過 {timeout_sec} 秒）")
+    finally:
+        ws.close()

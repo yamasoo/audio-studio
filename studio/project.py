@@ -2,6 +2,7 @@
 """歌曲專案資料夾管理：純本機檔案、原子寫入、自動備份與候選/定稿隔離。"""
 from __future__ import annotations
 
+import array
 import io
 import json
 import os
@@ -9,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 import zipfile
@@ -21,6 +23,37 @@ from . import config
 MAX_BACKUPS_PER_FILE = 30
 _SAFE_SLUG_RE = re.compile(r"[^a-zA-Z0-9\u4e00-\u9fff\u3040-\u30ff_-]+")
 _SAFE_CAND_ID_RE = re.compile(r"^cand_[0-9]{8}_[0-9]{6}_[a-f0-9]{4,12}$")
+
+_SONG_LOCKS_GUARD = threading.Lock()
+_SONG_LOCKS: dict[str, threading.RLock] = {}
+
+
+def _song_lock(song_id: str) -> threading.RLock:
+    key = (song_id or "").strip()
+    with _SONG_LOCKS_GUARD:
+        lk = _SONG_LOCKS.get(key)
+        if lk is None:
+            lk = threading.RLock()
+            _SONG_LOCKS[key] = lk
+        return lk
+
+
+def write_bytes_atomic(path: Path, data: bytes) -> None:
+    """二進位檔原子寫入（先寫同目錄暫存檔再 os.replace，避免中斷產生半成品）。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def validate_cand_id(cand_id: str) -> str:
@@ -142,6 +175,47 @@ def create_song(
     return load_song(slug, cfg)
 
 
+def duplicate_song(song_id: str, new_title: str | None = None, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """複製歌曲專案為新分支（保留簡報、製作提案、歌詞、ABC 與封面提示詞，清空候選與定稿指標）。"""
+    with _song_lock(song_id):
+        src_dir = _require_song_dir(song_id, cfg)
+        src_meta = _read_json(src_dir / "song.json") or {}
+        title = (new_title or "").strip() or f"{src_meta.get('title') or song_id}（分支）"
+        slug = make_slug(title)
+        dst_dir = safe_song_dir(slug, cfg)
+        for sub in ("candidates", "final", ".studio/backup"):
+            (dst_dir / sub).mkdir(parents=True, exist_ok=True)
+
+        has_lyrics = (src_dir / "lyrics.md").is_file() and bool((src_dir / "lyrics.md").read_text(encoding="utf-8").strip())
+        has_spec = bool((_read_json(src_dir / "spec.json") or {}).get("active"))
+        stage = "lyrics" if has_lyrics else ("plan" if has_spec else "brief")
+
+        meta = {
+            "id": slug,
+            "format_version": 1,
+            "title": title,
+            "lang": src_meta.get("lang") or "zh-TW",
+            "duration_preset": src_meta.get("duration_preset") or "full",
+            "engine": src_meta.get("engine") or "yue2",
+            "style_ids": list(src_meta.get("style_ids") or []),
+            "mood_id": src_meta.get("mood_id") or "",
+            "reference_id": src_meta.get("reference_id") or "",
+            "stage": stage,
+            "draft_round": 0,
+            "locked_draft_id": "",
+            "adopted_candidate": "",
+            "forked_from": song_id,
+            "created_at": now_iso(),
+            "updated_at": now_iso(),
+        }
+        _write_json(dst_dir, "song.json", meta)
+        for fname in ("brief.md", "spec.json", "lyrics.md", "score.abc", "cover_prompt.txt"):
+            src_f = src_dir / fname
+            if src_f.is_file():
+                shutil.copy2(src_f, dst_dir / fname)
+        return load_song(slug, cfg)
+
+
 def list_songs(cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     base = library_dir(cfg)
     items: list[dict[str, Any]] = []
@@ -199,6 +273,7 @@ def load_song(song_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]
     history = _read_json(sdir / "feedback_history.json", [])
     tdir = sdir / ".studio" / "trash"
     trashed_cnt = len(list(tdir.glob("cand_*.json"))) if tdir.is_dir() else 0
+    trashed_cov_cnt = len(list(tdir.glob("cov_*.json"))) if tdir.is_dir() else 0
     cover_prompt = (sdir / "cover_prompt.txt").read_text(encoding="utf-8").strip() if (sdir / "cover_prompt.txt").is_file() else ""
     return {
         "meta": {**meta, "id": song_id},
@@ -212,16 +287,18 @@ def load_song(song_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]
         "has_cover": get_final_cover_path(sdir) is not None,
         "cover_prompt": cover_prompt,
         "trashed_candidates_count": trashed_cnt,
+        "trashed_covers_count": trashed_cov_cnt,
         "feedback_history": history,
     }
 
 
 def _touch_meta(song_dir: Path, **updates: Any) -> dict[str, Any]:
-    meta = _read_json(song_dir / "song.json") or {}
-    meta.update(updates)
-    meta["updated_at"] = now_iso()
-    _write_json(song_dir, "song.json", meta)
-    return meta
+    with _song_lock(song_dir.name):
+        meta = _read_json(song_dir / "song.json") or {}
+        meta.update(updates)
+        meta["updated_at"] = now_iso()
+        _write_json(song_dir, "song.json", meta)
+        return meta
 
 
 def save_brief(
@@ -309,6 +386,49 @@ def bump_draft_round(song_id: str, cfg: dict[str, Any] | None = None) -> int:
     return nxt
 
 
+def _compute_waveform_peaks(audio_path: Path, bars: int = 120) -> list[float] | None:
+    """使用本機 ffmpeg 預先計算 120 點正規化波形峰值（0.08–1.0），避免前端載入整份 FLAC 解碼。"""
+    ff = shutil.which("ffmpeg")
+    if not ff or not audio_path.is_file():
+        return None
+    try:
+        creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        proc = subprocess.run(
+            [ff, "-v", "error", "-i", str(audio_path), "-ac", "1", "-ar", "4000", "-f", "s16le", "-"],
+            capture_output=True,
+            timeout=25,
+            creationflags=creationflags,
+        )
+        if proc.returncode != 0 or len(proc.stdout) < bars * 2:
+            return None
+        raw_bytes = proc.stdout[: (len(proc.stdout) // 2) * 2]
+        samples = array.array("h")
+        samples.frombytes(raw_bytes)
+        n = len(samples)
+        if n < bars:
+            return None
+        block = max(1, n // bars)
+        step = max(1, block // 64)
+        vals: list[float] = []
+        max_v = 1.0
+        for i in range(bars):
+            s0 = i * block
+            s1 = min(n, s0 + block)
+            total = 0
+            cnt = 0
+            for j in range(s0, s1, step):
+                v = samples[j]
+                total += -v if v < 0 else v
+                cnt += 1
+            avg = (total / cnt) if cnt else 0.0
+            vals.append(avg)
+            if avg > max_v:
+                max_v = avg
+        return [round(max(0.08, v / max_v), 3) for v in vals]
+    except Exception:
+        return None
+
+
 def add_candidate(
     song_id: str,
     audio_bytes: bytes,
@@ -316,24 +436,31 @@ def add_candidate(
     meta_info: dict[str, Any],
     cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    sdir = _require_song_dir(song_id, cfg)
-    cdir = sdir / "candidates"
-    cdir.mkdir(parents=True, exist_ok=True)
-    cid = f"cand_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:5]}"
-    clean_ext = (ext or ".flac").lstrip(".")
-    audio_file = f"{cid}.{clean_ext}"
-    (cdir / audio_file).write_bytes(audio_bytes)
-    record = {
-        "id": cid,
-        "audio_file": audio_file,
-        "created_at": now_iso(),
-        "rating": 0,
-        "note": "",
-        **meta_info,
-    }
-    config.write_atomic(cdir / f"{cid}.json", json.dumps(record, ensure_ascii=False, indent=2) + "\n")
-    _touch_meta(sdir, stage="draft" if meta_info.get("is_draft") else "render")
-    return record
+    with _song_lock(song_id):
+        sdir = _require_song_dir(song_id, cfg)
+        cdir = sdir / "candidates"
+        cdir.mkdir(parents=True, exist_ok=True)
+        cid = f"cand_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:5]}"
+        clean_ext = (ext or ".flac").lstrip(".")
+        audio_file = f"{cid}.{clean_ext}"
+        audio_path = cdir / audio_file
+        write_bytes_atomic(audio_path, audio_bytes)
+        peaks = meta_info.get("peaks")
+        if not peaks:
+            peaks = _compute_waveform_peaks(audio_path)
+        record = {
+            "id": cid,
+            "audio_file": audio_file,
+            "created_at": now_iso(),
+            "rating": 0,
+            "note": "",
+            **meta_info,
+        }
+        if peaks:
+            record["peaks"] = peaks
+        config.write_atomic(cdir / f"{cid}.json", json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+        _touch_meta(sdir, stage="draft" if meta_info.get("is_draft") else "render")
+        return record
 
 
 def rate_candidate(song_id: str, cand_id: str, rating: int, note: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -347,6 +474,47 @@ def rate_candidate(song_id: str, cand_id: str, rating: int, note: str, cfg: dict
     info["note"] = (note or "").strip()
     config.write_atomic(meta_path, json.dumps(info, ensure_ascii=False, indent=2) + "\n")
     return info
+
+
+def restore_candidate_snapshot(song_id: str, cand_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """從候選版本快照回溯歌詞與 Style Prompt／樂理規格（原檔自動備份）。"""
+    cid = validate_cand_id(cand_id)
+    sdir = _require_song_dir(song_id, cfg)
+    info = _read_json(sdir / "candidates" / f"{cid}.json")
+    if not isinstance(info, dict):
+        raise FileNotFoundError("找不到候選版本")
+    restored_parts: list[str] = []
+    lyr = str(info.get("lyrics_snapshot") or "").strip()
+    if lyr:
+        _write_text(sdir, "lyrics.md", lyr + "\n")
+        restored_parts.append("歌詞")
+    sty = str(info.get("style_prompt") or "").strip()
+    spec = _read_json(sdir / "spec.json", {"proposals": [], "active": None})
+    active = spec.get("active") if isinstance(spec, dict) else None
+    if isinstance(active, dict) and (sty or info.get("bpm") or info.get("key")):
+        if sty:
+            active["style_prompt"] = sty
+            restored_parts.append("Style Prompt")
+        th = active.get("theory")
+        if isinstance(th, dict):
+            if info.get("bpm"):
+                th["bpm"] = info["bpm"]
+            if info.get("key"):
+                th["key"] = info["key"]
+        spec["active"] = active
+        _write_json(sdir, "spec.json", spec)
+    if not restored_parts:
+        raise ValueError("這個候選版本沒有儲存可回溯的歌詞或 Style Prompt 快照。")
+    append_feedback(
+        song_id,
+        {
+            "feedback": f"回溯候選版本 {cid}",
+            "change_summary": f"已從候選版本（Seed {info.get('seed') or '-'}）回溯：{'、'.join(restored_parts)}",
+            "title": f"⏪ 回溯快照（{'＋'.join(restored_parts)}）",
+        },
+        cfg=cfg,
+    )
+    return load_song(song_id, cfg)
 
 
 TRASH_RETENTION_DAYS = 7
@@ -766,27 +934,28 @@ def save_cover_prompt(song_id: str, prompt_text: str, cfg: dict[str, Any] | None
 
 
 def add_cover(song_id: str, image_bytes: bytes, ext: str, info: dict[str, Any], cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-    sdir = _require_song_dir(song_id, cfg)
-    cdir = sdir / "covers"
-    cdir.mkdir(parents=True, exist_ok=True)
-    stamp = time.strftime("%Y%m%d_%H%M%S")
-    cid = f"cov_{stamp}_{uuid.uuid4().hex[:5]}"
-    safe_ext = (ext or ".png").lower()
-    if not safe_ext.startswith("."):
-        safe_ext = "." + safe_ext
-    if safe_ext not in (".png", ".webp", ".jpg", ".jpeg"):
-        safe_ext = ".png"
-    img_name = f"{cid}{safe_ext}"
-    (cdir / img_name).write_bytes(image_bytes)
-    rec = {
-        "id": cid,
-        "image_file": img_name,
-        "created_at": now_iso(),
-        **info,
-    }
-    config.write_atomic(cdir / f"{cid}.json", json.dumps(rec, ensure_ascii=False, indent=2) + "\n")
-    _touch_meta(sdir)
-    return rec
+    with _song_lock(song_id):
+        sdir = _require_song_dir(song_id, cfg)
+        cdir = sdir / "covers"
+        cdir.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        cid = f"cov_{stamp}_{uuid.uuid4().hex[:5]}"
+        safe_ext = (ext or ".png").lower()
+        if not safe_ext.startswith("."):
+            safe_ext = "." + safe_ext
+        if safe_ext not in (".png", ".webp", ".jpg", ".jpeg"):
+            safe_ext = ".png"
+        img_name = f"{cid}{safe_ext}"
+        write_bytes_atomic(cdir / img_name, image_bytes)
+        rec = {
+            "id": cid,
+            "image_file": img_name,
+            "created_at": now_iso(),
+            **info,
+        }
+        config.write_atomic(cdir / f"{cid}.json", json.dumps(rec, ensure_ascii=False, indent=2) + "\n")
+        _touch_meta(sdir)
+        return rec
 
 
 def adopt_cover(song_id: str, cov_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -835,3 +1004,50 @@ def delete_cover(song_id: str, cov_id: str, cfg: dict[str, Any] | None = None) -
         except OSError:
             pass
     return removed
+
+
+def list_trashed_covers(song_id: str, cfg: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """列出單曲 .studio/trash/ 內可還原的封面版本。"""
+    sdir = _require_song_dir(song_id, cfg)
+    tdir = sdir / ".studio" / "trash"
+    if not tdir.is_dir():
+        return []
+    items: list[dict[str, Any]] = []
+    for p in tdir.glob("cov_*.json"):
+        info = _read_json(p)
+        if not isinstance(info, dict):
+            continue
+        imf = info.get("image_file") or ""
+        if not imf or not (tdir / imf).is_file():
+            continue
+        try:
+            mtime = (tdir / imf).stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        items.append({
+            **info,
+            "deleted_at": time.strftime("%Y-%m-%d %H:%M", time.localtime(mtime)) if mtime else "",
+            "_mtime": mtime,
+        })
+    items.sort(key=lambda x: x.get("_mtime", 0.0), reverse=True)
+    for it in items:
+        it.pop("_mtime", None)
+    return items
+
+
+def restore_trashed_cover(song_id: str, cov_id: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+    """把 .studio/trash/ 中的封面版本（圖檔 + JSON）還原回 covers/。"""
+    cid = validate_cover_id(cov_id)
+    sdir = _require_song_dir(song_id, cfg)
+    tdir = sdir / ".studio" / "trash"
+    cdir = sdir / "covers"
+    cdir.mkdir(parents=True, exist_ok=True)
+    files = list(tdir.glob(f"{cid}.*"))
+    if not files:
+        raise FileNotFoundError("回收桶中找不到此封面版本")
+    for p in files:
+        shutil.move(str(p), str(cdir / p.name))
+    info = _read_json(cdir / f"{cid}.json")
+    if not isinstance(info, dict):
+        raise FileNotFoundError("還原後缺少封面詮釋資料")
+    return info

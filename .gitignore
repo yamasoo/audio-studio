@@ -13,7 +13,9 @@ data/.backup/
 data/ref_packs/pack_user_favs.json
 data/styles.json
 
-# OS / Editor
+# OS / Editor / Local Scratch
 .DS_Store
 Thumbs.db
 *.bak
+PROJECT_REVIEW.md
+Microsoft/
